@@ -1,0 +1,26 @@
+{
+  "format": 1,
+  "kind": "portfolio",
+  "id": "portfolio",
+  "version": 1,
+  "status": "research_baseline",
+  "description": "Research capital and risk defaults. Not approved real-money risk settings. initial_capital and max_participation_pct_of_bar_volume are PROVISIONAL placeholders (not specified by the user).",
+  "initial_capital": 1000000.0,
+  "books": "separate",
+  "limits": {
+    "max_open_positions": 5,
+    "max_long_positions": 3,
+    "max_short_positions": 3,
+    "risk_per_trade_pct": 0.25,
+    "max_open_risk_pct": 1.0,
+    "max_daily_loss_pct": 1.0,
+    "max_gross_exposure_pct": 100.0,
+    "pyramiding": false,
+    "max_positions_per_symbol": 1
+  },
+  "sizing": {
+    "method": "fixed_fractional_risk",
+    "max_participation_pct_of_bar_volume": 10.0,
+    "quantity_step": 1
+  }
+}

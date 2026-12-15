@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "kind": "experiment",
+  "id": "mom_window_opening",
+  "base": "momentum_continuation@2",
+  "purpose": "sensitivity",
+  "change": {
+    "path": "windows",
+    "value": [
+      "opening"
+    ]
+  },
+  "description": "Momentum, opening window only."
+}

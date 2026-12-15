@@ -1,0 +1,67 @@
+{
+  "version": "0.7.0",
+  "_note": "Research starting values. Not validated, not evidence of profitability. Copy to scanner.json to override; bump version on any change.",
+  "universe": {
+    "index": "NIFTY500",
+    "expected_count": 500,
+    "min_count": 490,
+    "max_count": 510,
+    "max_unmapped": 5,
+    "max_age_days": 35
+  },
+  "indicators": {
+    "interval_minutes": 5,
+    "ema_fast": 9,
+    "ema_slow": 21,
+    "atr_period": 14,
+    "rvol_lookback_sessions": 10,
+    "er_periods": 12,
+    "er_cross_sessions": false,
+    "seed_weight_tolerance": 0.01,
+    "max_missing_bars": 0,
+    "output_decimals": 4,
+    "ema_slope_bars": 3,
+    "vwap_cross_lookback": 12
+  },
+  "history": {
+    "lookback_sessions": 10,
+    "daily_lookback_sessions": 30
+  },
+  "quality": {
+    "quote_max_age_seconds": 60,
+    "max_missing_intervals": 0,
+    "max_unknown_intervals": 0,
+    "provider_emits_zero_volume_bars": {
+      "upstox": true
+    }
+  },
+  "eligibility": {
+    "allowed_series": [
+      "EQ"
+    ],
+    "min_price": 50.0,
+    "daily_lookback_sessions": 20,
+    "min_avg_daily_traded_value": 200000000.0,
+    "min_avg_daily_volume": 100000,
+    "min_current_traded_value": 10000000.0,
+    "current_value_check_from": "09:45",
+    "max_no_trade_fraction": 0.2,
+    "require_circuit_data": true,
+    "circuit_proximity_pct": 0.5
+  },
+  "scan": {
+    "top_n": 10,
+    "shortlist_per_side": null,
+    "min_ema_slope": 0.0,
+    "min_ema_separation_atr": 0.3,
+    "min_efficiency_ratio": 0.3,
+    "max_vwap_crossings": 2,
+    "min_relative_volume": 1.5,
+    "min_abs_change_pct": 0.0,
+    "max_unusable_fraction": 0.1
+  },
+  "restrictions": {
+    "series_master_fresh_after": "06:30",
+    "max_unexplained_gap_pct": 20.0
+  }
+}

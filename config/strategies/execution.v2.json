@@ -1,0 +1,95 @@
+{
+  "format": 1,
+  "kind": "execution",
+  "id": "execution",
+  "version": 2,
+  "status": "research_baseline",
+  "description": "Execution-simulation assumptions v2 (Q6, Q10). Costs are date-effective; slippage scenarios are PROVISIONAL and UNVERIFIED and every report shows results under all three.",
+  "entry_fill": "next_1m_open",
+  "stop_fill": "stop_or_worse_open_on_gap",
+  "target_fill": "limit_on_trade_through",
+  "same_bar_policy": "stop_first",
+  "missing_bar_policy": "no_fill",
+  "tick_size": {
+    "value": 0.05,
+    "verified": false,
+    "source": "unverified: NSE tick size by price band must be confirmed for each backtest period"
+  },
+  "slippage_scenarios": {
+    "base": {
+      "bps_per_side": 2.0,
+      "stop_extra_bps": 0.0
+    },
+    "conservative": {
+      "bps_per_side": 5.0,
+      "stop_extra_bps": 0.0
+    },
+    "severe": {
+      "bps_per_side": 15.0,
+      "stop_extra_bps": 0.0
+    }
+  },
+  "default_scenario": "conservative",
+  "report_scenarios": [
+    "base",
+    "conservative",
+    "severe"
+  ],
+  "slippage_verified": false,
+  "cost_schedule": [
+    {
+      "verified": false,
+      "brokerage": {
+        "per_order_flat": 20.0,
+        "per_order_pct": 0.1,
+        "rule": "lower_of_flat_and_pct"
+      },
+      "stt_sell_pct": 0.025,
+      "stamp_duty_buy_pct": 0.003,
+      "sebi_fee_pct": 0.0001,
+      "ipft_pct": 0.0001,
+      "gst_pct": 18.0,
+      "gst_on": [
+        "brokerage",
+        "exchange_txn",
+        "sebi_fee",
+        "ipft"
+      ],
+      "effective_from": null,
+      "effective_to": "2026-02-28",
+      "established_from": null,
+      "exchange_txn_pct": 0.00297,
+      "source": "Upstox published schedule as provided by the user 2026-12-04 (NSE txn 0.00297 % through 2026-02-28; start date not established)"
+    },
+    {
+      "verified": false,
+      "brokerage": {
+        "per_order_flat": 20.0,
+        "per_order_pct": 0.1,
+        "rule": "lower_of_flat_and_pct"
+      },
+      "stt_sell_pct": 0.025,
+      "stamp_duty_buy_pct": 0.003,
+      "sebi_fee_pct": 0.0001,
+      "ipft_pct": 0.0001,
+      "gst_pct": 18.0,
+      "gst_on": [
+        "brokerage",
+        "exchange_txn",
+        "sebi_fee",
+        "ipft"
+      ],
+      "effective_from": "2026-03-01",
+      "effective_to": null,
+      "established_from": "2026-03-01",
+      "exchange_txn_pct": 0.00307,
+      "source": "Upstox published schedule as provided by the user 2026-12-04 (NSE txn 0.00307 % from 2026-03-01)"
+    }
+  ],
+  "cost_sensitivity_multipliers": [
+    1.0,
+    1.25,
+    1.5
+  ],
+  "_note": "SEBI fee (0.0001 % = Rs 10/crore) and IPFT (0.0001 %) are included as supported charges but UNVERIFIED; GST base list is UNVERIFIED. Dates before an entry's established_from use that entry's rates as a labelled ASSUMPTION and require cost-sensitivity results (multipliers). stop_extra_bps 0: no extra stop slippage was specified; gap-through fills at the 1-minute open model stop risk."
+}

@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "kind": "experiment",
+  "id": "mom_ema_exit",
+  "base": "momentum_continuation@2",
+  "purpose": "variant",
+  "change": {
+    "path": "exits.close_cross_ema_fast",
+    "value": true
+  },
+  "description": "Momentum with an additional exit when a completed 5-minute close crosses EMA9 against the trade."
+}

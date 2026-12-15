@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "kind": "experiment",
+  "id": "mom_window_mid_morning",
+  "base": "momentum_continuation@2",
+  "purpose": "sensitivity",
+  "change": {
+    "path": "windows",
+    "value": [
+      "mid_morning"
+    ]
+  },
+  "description": "Momentum, mid_morning window only."
+}

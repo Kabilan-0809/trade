@@ -1,0 +1,36 @@
+{
+  "format": 1,
+  "kind": "common",
+  "id": "common",
+  "version": 1,
+  "status": "research_baseline",
+  "description": "Shared research settings for both strategies. Research parameters, not exchange rules and not approved real-money settings.",
+  "decision_interval_minutes": 5,
+  "execution_interval_minutes": 1,
+  "universe": {
+    "index": "NIFTY500",
+    "top_n": 10,
+    "survivorship_note": "Current Nifty 500 constituents applied to all history; no point-in-time membership (survivorship bias)."
+  },
+  "windows": {
+    "opening": {"start": "09:20", "end": "10:30"},
+    "mid_morning": {"start": "10:30", "end": "12:00"},
+    "afternoon": {"start": "12:00", "end": "14:00"},
+    "late": {"start": "14:00", "end": "14:30"}
+  },
+  "_note": "A window holds decision times T (close of a completed 5-minute bar) with start <= T < end. Entry is at the 1-minute open at T, so no entry is filled at or after entry_cutoff.",
+  "entry_cutoff": "14:30",
+  "square_off": "15:10",
+  "exclude_from": "15:15",
+  "eligibility": {
+    "allowed_series": ["EQ"],
+    "min_price": 50.0,
+    "min_avg_daily_traded_value": 50000000.0,
+    "avg_traded_value_sessions": 20,
+    "require_valid_indicators": true,
+    "reject_unknown_short_eligibility": true,
+    "min_circuit_room_pct": 1.0
+  },
+  "historical_eligibility_policy": "fail_closed",
+  "previous_close_basis": "upstox_daily_close"
+}

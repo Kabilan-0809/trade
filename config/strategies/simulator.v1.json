@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "kind": "simulator",
+  "id": "simulator",
+  "version": 1,
+  "status": "research_baseline",
+  "description": "Event-driven execution simulator v1 (Phase 5). Deterministic minute-by-minute processing of 1-minute execution bars with completed 5-minute strategy decisions. Historical replay, paper simulation and synthetic runs only; live mode is refused.",
+  "event_order": [
+    "validate_bar",
+    "opening_gaps_and_pending_exits",
+    "scheduled_entries_at_open",
+    "intrabar_stop_target",
+    "completed_5m_signals",
+    "schedule_entries_next_open",
+    "completed_bar_time_exits",
+    "update_portfolio_and_audit"
+  ],
+  "bar_alignment": "1-minute bars are aligned to 09:15 IST. The 5-minute bar [S, S+5) is derived from the 1-minute bars S..S+4 and is complete only when all five are valid; it is decided at T = S+5, after the 1-minute bar starting S+4 has been processed. Orders decided at T execute from the 1-minute bar starting at T.",
+  "entry_window_minutes": 5,
+  "partial_fills": true,
+  "fill_capacity": "participation_cap_prior_completed_1m_bars",
+  "exit_capacity_unmeasurable": "fill_remaining_labelled",
+  "zero_volume_bar": "no_fill",
+  "max_stale_minutes": 5,
+  "data_fault_policy": "no_new_entries_for_symbol_after_fault",
+  "session_last_bar": "15:29",
+  "_note": "Capacity per 1-minute bar for entries and exits is the participation cap of the portfolio spec computed on the completed 1-minute bars before that bar (never the bar's own volume). A remainder stays pending: entries until the entry window or cutoff ends (then the rest is recorded unfilled), exits until filled or the session ends (then the position is UNRESOLVED; no fill is fabricated). With fewer than the required prior bars, exits fill the remaining quantity under a labelled assumption; entries fail closed."
+}

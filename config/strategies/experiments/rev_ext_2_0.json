@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "kind": "experiment",
+  "id": "rev_ext_2_0",
+  "base": "vwap_reversal@2",
+  "purpose": "sensitivity",
+  "change": {
+    "path": "entry.min_vwap_extension_atr",
+    "value": 2.0
+  },
+  "description": "Reversal VWAP extension 2.0 ATR."
+}

@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "kind": "execution",
+  "id": "execution",
+  "version": 1,
+  "status": "research_baseline",
+  "description": "Execution-simulation assumptions. Costs and tick size are UNVERIFIED until checked against the broker tariff and NSE/SEBI circulars; slippage values are PROVISIONAL research scenarios. Every report must show these assumptions.",
+  "entry_fill": "next_1m_open",
+  "stop_fill": "stop_or_worse_open_on_gap",
+  "target_fill": "limit_on_trade_through",
+  "same_bar_policy": "stop_first",
+  "missing_bar_policy": "no_fill",
+  "tick_size": {
+    "value": 0.05,
+    "verified": false,
+    "source": "unverified: NSE tick size by price band must be confirmed for each backtest period"
+  },
+  "slippage_scenarios": {
+    "base": {"bps_per_side": 2.0, "stop_extra_bps": 3.0},
+    "conservative": {"bps_per_side": 5.0, "stop_extra_bps": 10.0},
+    "severe": {"bps_per_side": 15.0, "stop_extra_bps": 30.0}
+  },
+  "default_scenario": "conservative",
+  "costs": {
+    "verified": false,
+    "as_of": null,
+    "sources_needed": [
+      "Upstox equity intraday brokerage tariff",
+      "STT rate on intraday equity (sell side) - Finance Act / CBDT",
+      "NSE equity transaction charge circular",
+      "SEBI turnover fee",
+      "Stamp duty on intraday buy (Indian Stamp Act amendment 2020)",
+      "GST rate on brokerage and charges"
+    ],
+    "brokerage": {"per_order_flat": 20.0, "per_order_pct": 0.1, "rule": "lower_of_flat_and_pct"},
+    "stt_sell_pct": 0.025,
+    "exchange_txn_pct": 0.00297,
+    "sebi_fee_pct": 0.0001,
+    "stamp_duty_buy_pct": 0.003,
+    "gst_pct": 18.0
+  }
+}

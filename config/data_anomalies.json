@@ -1,0 +1,568 @@
+{
+  "_note": "Known historical-data anomalies, identity changes and unresolved corporate actions. Evidence: docs/UPSTOX_V3_DATA_QUALIFICATION.md and runtime/qualification/. Quarantined or unresolved sessions are stored unchanged but are never backtest-eligible. Entries are added only with evidence; removing one needs the evidence that resolves it. Classified events record the user's decisions; they do not replace the human review file. v3 (2026-12-06): KFINTECH 2025-04-07 classified provisionally as an opening-band print (user decision); special sessions are reference sessions for the previous close (session_rules). v4 (2026-12-09/10): daily-bar quarantines for the verified daily/1-minute mismatch periods of 13 stocks; VEDL's daily quarantine narrowed to 2022-01 and 2023-07; one previous-close reference for gate, source and strategy (session_rules.previous_close_reference).",
+  "version": 4,
+  "quarantine": [
+    {
+      "symbol": "VEDL",
+      "isin": "INE205A01025",
+      "intervals": [
+        "1d"
+      ],
+      "from": "2022-01-01",
+      "to": "2022-01-31",
+      "reason": "User decision 2026-12-09: VEDL daily-bar quarantine narrowed to the known affected periods (January 2022, July 2023). Upstox daily bars there are about Rs 20 above the 1-minute bars. The 2026-12-10 scan found the same offset on every session 2022-01-03..2024-09-09; outside the two quarantined months those daily closes are NOT quarantined, fail the 1-minute cross-check and the next session is not tradeable (PREVIOUS_CLOSE_UNVERIFIED, fail closed). Inside them the validated final 1-minute close is the previous close. Raw prices unchanged.",
+      "evidence": "runtime/qualification/diagnostics-20261203-1951.json; runtime/qualification/daily-1m-close-mismatch-20261210.json",
+      "decided_by": "user",
+      "decided_at": "2026-12-09"
+    },
+    {
+      "symbol": "VEDL",
+      "isin": "INE205A01025",
+      "intervals": [
+        "1d"
+      ],
+      "from": "2023-07-01",
+      "to": "2023-07-31",
+      "reason": "User decision 2026-12-09: VEDL daily-bar quarantine narrowed to the known affected periods (January 2022, July 2023). Upstox daily bars there are about Rs 20 above the 1-minute bars. The 2026-12-10 scan found the same offset on every session 2022-01-03..2024-09-09; outside the two quarantined months those daily closes are NOT quarantined, fail the 1-minute cross-check and the next session is not tradeable (PREVIOUS_CLOSE_UNVERIFIED, fail closed). Inside them the validated final 1-minute close is the previous close. Raw prices unchanged.",
+      "evidence": "runtime/qualification/diagnostics-20261203-1951.json; runtime/qualification/daily-1m-close-mismatch-20261210.json",
+      "decided_by": "user",
+      "decided_at": "2026-12-09"
+    },
+    {
+      "symbol": "DRREDDY",
+      "isin": "INE089A01031",
+      "intervals": [
+        "1m",
+        "5m",
+        "15m",
+        "1d"
+      ],
+      "from": "2024-10-17",
+      "to": "2024-10-17",
+      "reason": "Upstox 5-minute and 15-minute bars have exactly twice the volume of the 1-minute bars they cover (prices identical). Which volume is right is unknown, so the whole session is quarantined in every interval, including the 5m/15m bars derived here from 1m.",
+      "evidence": "runtime/qualification/upstox-v3-pilot-20261203-1943.json; docs/UPSTOX_V3_DATA_QUALIFICATION.md section 3 item 5"
+    },
+    {
+      "symbol": "BANKBARODA",
+      "isin": "INE028A01039",
+      "intervals": [
+        "1d"
+      ],
+      "from": "2022-01-03",
+      "to": "2024-06-27",
+      "reason": "User decision 2026-12-09: Upstox daily closes are a near-constant amount above the 1-minute closes on every session of the verified mismatch period 2022-01-03..2024-06-27 (daily close outside the 1-minute 15:00-close range); they agree from the next session on. Only these daily bars are quarantined; the stock and its 1-minute history are not. The previous close is the validated final 1-minute close. Cause not determined (consistent with one series being adjusted for a single dividend; not verified). Raw prices unchanged.",
+      "evidence": "runtime/qualification/daily-1m-close-mismatch-20261210.json",
+      "decided_by": "user",
+      "decided_at": "2026-12-09"
+    },
+    {
+      "symbol": "BPCL",
+      "isin": "INE029A01011",
+      "intervals": [
+        "1d"
+      ],
+      "from": "2022-01-03",
+      "to": "2024-08-08",
+      "reason": "User decision 2026-12-09: Upstox daily closes are a near-constant amount above the 1-minute closes on every session of the verified mismatch period 2022-01-03..2024-08-08 (daily close outside the 1-minute 15:00-close range); they agree from the next session on. Only these daily bars are quarantined; the stock and its 1-minute history are not. The previous close is the validated final 1-minute close. Cause not determined (consistent with one series being adjusted for a single dividend; not verified). Raw prices unchanged.",
+      "evidence": "runtime/qualification/daily-1m-close-mismatch-20261210.json",
+      "decided_by": "user",
+      "decided_at": "2026-12-09"
+    },
+    {
+      "symbol": "CANBK",
+      "isin": "INE476A01022",
+      "intervals": [
+        "1d"
+      ],
+      "from": "2022-01-03",
+      "to": "2024-06-13",
+      "reason": "User decision 2026-12-09: Upstox daily closes are a near-constant amount above the 1-minute closes on every session of the verified mismatch period 2022-01-03..2024-06-13 (daily close outside the 1-minute 15:00-close range); they agree from the next session on. Only these daily bars are quarantined; the stock and its 1-minute history are not. The previous close is the validated final 1-minute close. Cause not determined (consistent with one series being adjusted for a single dividend; not verified). Raw prices unchanged.",
+      "evidence": "runtime/qualification/daily-1m-close-mismatch-20261210.json",
+      "decided_by": "user",
+      "decided_at": "2026-12-09"
+    },
+    {
+      "symbol": "HINDPETRO",
+      "isin": "INE094A01015",
+      "intervals": [
+        "1d"
+      ],
+      "from": "2022-01-03",
+      "to": "2024-08-08",
+      "reason": "User decision 2026-12-09: Upstox daily closes are a near-constant amount above the 1-minute closes on every session of the verified mismatch period 2022-01-03..2024-08-08 (daily close outside the 1-minute 15:00-close range); they agree from the next session on. Only these daily bars are quarantined; the stock and its 1-minute history are not. The previous close is the validated final 1-minute close. Cause not determined (consistent with one series being adjusted for a single dividend; not verified). Raw prices unchanged.",
+      "evidence": "runtime/qualification/daily-1m-close-mismatch-20261210.json",
+      "decided_by": "user",
+      "decided_at": "2026-12-09"
+    },
+    {
+      "symbol": "IOC",
+      "isin": "INE242A01010",
+      "intervals": [
+        "1d"
+      ],
+      "from": "2022-01-03",
+      "to": "2024-07-11",
+      "reason": "User decision 2026-12-09: Upstox daily closes are a near-constant amount above the 1-minute closes on every session of the verified mismatch period 2022-01-03..2024-07-11 (daily close outside the 1-minute 15:00-close range); they agree from the next session on. Only these daily bars are quarantined; the stock and its 1-minute history are not. The previous close is the validated final 1-minute close. Cause not determined (consistent with one series being adjusted for a single dividend; not verified). Raw prices unchanged.",
+      "evidence": "runtime/qualification/daily-1m-close-mismatch-20261210.json",
+      "decided_by": "user",
+      "decided_at": "2026-12-09"
+    },
+    {
+      "symbol": "M&MFIN",
+      "isin": "INE774D01024",
+      "intervals": [
+        "1d"
+      ],
+      "from": "2022-01-03",
+      "to": "2024-07-15",
+      "reason": "User decision 2026-12-09: Upstox daily closes are a near-constant amount above the 1-minute closes on every session of the verified mismatch period 2022-01-03..2024-07-15 (daily close outside the 1-minute 15:00-close range); they agree from the next session on. Only these daily bars are quarantined; the stock and its 1-minute history are not. The previous close is the validated final 1-minute close. Cause not determined (consistent with one series being adjusted for a single dividend; not verified). Raw prices unchanged.",
+      "evidence": "runtime/qualification/daily-1m-close-mismatch-20261210.json",
+      "decided_by": "user",
+      "decided_at": "2026-12-09"
+    },
+    {
+      "symbol": "MPHASIS",
+      "isin": "INE356A01018",
+      "intervals": [
+        "1d"
+      ],
+      "from": "2022-01-03",
+      "to": "2024-07-09",
+      "reason": "User decision 2026-12-09: Upstox daily closes are a near-constant amount above the 1-minute closes on every session of the verified mismatch period 2022-01-03..2024-07-09 (daily close outside the 1-minute 15:00-close range); they agree from the next session on. Only these daily bars are quarantined; the stock and its 1-minute history are not. The previous close is the validated final 1-minute close. Cause not determined (consistent with one series being adjusted for a single dividend; not verified). Raw prices unchanged.",
+      "evidence": "runtime/qualification/daily-1m-close-mismatch-20261210.json",
+      "decided_by": "user",
+      "decided_at": "2026-12-09"
+    },
+    {
+      "symbol": "SOBHA",
+      "isin": "INE671H01015",
+      "intervals": [
+        "1d"
+      ],
+      "from": "2022-01-03",
+      "to": "2024-06-18",
+      "reason": "User decision 2026-12-09: Upstox daily closes are a near-constant amount above the 1-minute closes on every session of the verified mismatch period 2022-01-03..2024-06-18 (daily close outside the 1-minute 15:00-close range); they agree from the next session on. Only these daily bars are quarantined; the stock and its 1-minute history are not. The previous close is the validated final 1-minute close. Cause not determined (consistent with one series being adjusted for a single dividend; not verified). Raw prices unchanged.",
+      "evidence": "runtime/qualification/daily-1m-close-mismatch-20261210.json",
+      "decided_by": "user",
+      "decided_at": "2026-12-09"
+    },
+    {
+      "symbol": "TATACONSUM",
+      "isin": "INE192A01025",
+      "intervals": [
+        "1d"
+      ],
+      "from": "2022-01-03",
+      "to": "2024-07-25",
+      "reason": "User decision 2026-12-09: Upstox daily closes are a near-constant amount above the 1-minute closes on every session of the verified mismatch period 2022-01-03..2024-07-25 (daily close outside the 1-minute 15:00-close range); they agree from the next session on. Only these daily bars are quarantined; the stock and its 1-minute history are not. The previous close is the validated final 1-minute close. Cause not determined (consistent with one series being adjusted for a single dividend; not verified). Raw prices unchanged.",
+      "evidence": "runtime/qualification/daily-1m-close-mismatch-20261210.json",
+      "decided_by": "user",
+      "decided_at": "2026-12-09"
+    },
+    {
+      "symbol": "TATASTEEL",
+      "isin": "INE081A01020",
+      "intervals": [
+        "1d"
+      ],
+      "from": "2022-01-03",
+      "to": "2024-06-20",
+      "reason": "User decision 2026-12-09: Upstox daily closes are a near-constant amount above the 1-minute closes on every session of the verified mismatch period 2022-01-03..2024-06-20 (daily close outside the 1-minute 15:00-close range); they agree from the next session on. Only these daily bars are quarantined; the stock and its 1-minute history are not. The previous close is the validated final 1-minute close. Cause not determined (consistent with one series being adjusted for a single dividend; not verified). Raw prices unchanged.",
+      "evidence": "runtime/qualification/daily-1m-close-mismatch-20261210.json",
+      "decided_by": "user",
+      "decided_at": "2026-12-09"
+    },
+    {
+      "symbol": "TECHM",
+      "isin": "INE669C01036",
+      "intervals": [
+        "1d"
+      ],
+      "from": "2022-01-03",
+      "to": "2024-07-18",
+      "reason": "User decision 2026-12-09: Upstox daily closes are a near-constant amount above the 1-minute closes on every session of the verified mismatch period 2022-01-03..2024-07-18 (daily close outside the 1-minute 15:00-close range); they agree from the next session on. Only these daily bars are quarantined; the stock and its 1-minute history are not. The previous close is the validated final 1-minute close. Cause not determined (consistent with one series being adjusted for a single dividend; not verified). Raw prices unchanged.",
+      "evidence": "runtime/qualification/daily-1m-close-mismatch-20261210.json",
+      "decided_by": "user",
+      "decided_at": "2026-12-09"
+    },
+    {
+      "symbol": "UNIONBANK",
+      "isin": "INE692A01016",
+      "intervals": [
+        "1d"
+      ],
+      "from": "2022-01-03",
+      "to": "2024-07-18",
+      "reason": "User decision 2026-12-09: Upstox daily closes are a near-constant amount above the 1-minute closes on every session of the verified mismatch period 2022-01-03..2024-07-18 (daily close outside the 1-minute 15:00-close range); they agree from the next session on. Only these daily bars are quarantined; the stock and its 1-minute history are not. The previous close is the validated final 1-minute close. Cause not determined (consistent with one series being adjusted for a single dividend; not verified). Raw prices unchanged.",
+      "evidence": "runtime/qualification/daily-1m-close-mismatch-20261210.json",
+      "decided_by": "user",
+      "decided_at": "2026-12-09"
+    },
+    {
+      "symbol": "UTIAMC",
+      "isin": "INE094J01016",
+      "intervals": [
+        "1d"
+      ],
+      "from": "2022-01-03",
+      "to": "2024-07-16",
+      "reason": "User decision 2026-12-09: Upstox daily closes are a near-constant amount above the 1-minute closes on every session of the verified mismatch period 2022-01-03..2024-07-16 (daily close outside the 1-minute 15:00-close range); they agree from the next session on. Only these daily bars are quarantined; the stock and its 1-minute history are not. The previous close is the validated final 1-minute close. Cause not determined (consistent with one series being adjusted for a single dividend; not verified). Raw prices unchanged.",
+      "evidence": "runtime/qualification/daily-1m-close-mismatch-20261210.json",
+      "decided_by": "user",
+      "decided_at": "2026-12-09"
+    }
+  ],
+  "identity": [
+    {
+      "symbol": "HEGRAPHITE",
+      "isin": "INE0Y9J01020",
+      "instrument_key": "NSE_EQ|INE0Y9J01020",
+      "valid_from": "2026-11-27",
+      "valid_to": null,
+      "note": "HEG Ltd has had this new ISIN since 2026-11-27; Upstox returns only 4 sessions under it. Its previous ISIN INE545A01024 now belongs to HEGAM (HEG Advanced Material). History before 2026-11-27 is not attributed to HEGRAPHITE and is not requested under the new key's identity; it is not merged from the old ISIN.",
+      "evidence": "runtime/qualification/diagnostics-20261203-1951.json; docs/UPSTOX_V3_DATA_QUALIFICATION.md section 7"
+    }
+  ],
+  "unresolved_corporate_actions": [],
+  "gap_rule": {
+    "max_unexplained_session_gap_pct": 20.0,
+    "reference": "validated official previous-session close",
+    "official_close_cross_check": {
+      "from": "15:00",
+      "tolerance_pct": 0.1,
+      "rule": "Upstox daily close inside the previous session's 1-minute low-high range from 15:00 to the close (+/- tolerance), as common@3 previous_close"
+    },
+    "fallback": "the previous session's last 1-minute close, labelled, when the official close is missing, quarantined (1d) or fails the cross-check",
+    "meaning": "A session whose first 1m open differs from the reference previous close by more than the limit is an unexplained gap (not backtest-eligible) unless a classified event explains it. Only regular sessions are used as the previous session.",
+    "previous_close_reference": "decision 2026-12-09 (gate v5): validated daily close; if the daily close is missing or quarantined, the previous session's validated final 1-minute close; a disagreeing unquarantined daily close or no reference at all makes the session not tradeable (PREVIOUS_CLOSE_UNVERIFIED) and the strategy rejects entries"
+  },
+  "classified_events": [
+    {
+      "symbol": "SIEMENS",
+      "isin": "INE003A01024",
+      "date": "2025-04-07",
+      "class": "DEMERGER_EX_DATE",
+      "decided_by": "user",
+      "decided_at": "2026-12-04",
+      "evidence": "docs/DATASET_EXCEPTIONS_REVIEW_upstox-v3-1m-v001.md",
+      "note": "demerger / scheme ex-date (special pre-open; new price level persists); not price-adjusted"
+    },
+    {
+      "symbol": "STLTECH",
+      "isin": "INE089C01029",
+      "date": "2025-04-24",
+      "class": "DEMERGER_EX_DATE",
+      "decided_by": "user",
+      "decided_at": "2026-12-04",
+      "evidence": "docs/DATASET_EXCEPTIONS_REVIEW_upstox-v3-1m-v001.md",
+      "note": "demerger / scheme ex-date (special pre-open; new price level persists); not price-adjusted"
+    },
+    {
+      "symbol": "TMPV",
+      "isin": "INE155A01022",
+      "date": "2025-10-14",
+      "class": "DEMERGER_EX_DATE",
+      "decided_by": "user",
+      "decided_at": "2026-12-04",
+      "evidence": "docs/DATASET_EXCEPTIONS_REVIEW_upstox-v3-1m-v001.md",
+      "note": "demerger / scheme ex-date (special pre-open; new price level persists); not price-adjusted"
+    },
+    {
+      "symbol": "VEDL",
+      "isin": "INE205A01025",
+      "date": "2026-04-30",
+      "class": "DEMERGER_EX_DATE",
+      "decided_by": "user",
+      "decided_at": "2026-12-04",
+      "evidence": "docs/DATASET_EXCEPTIONS_REVIEW_upstox-v3-1m-v001.md",
+      "note": "demerger / scheme ex-date (special pre-open; new price level persists); not price-adjusted"
+    },
+    {
+      "symbol": "HEGAM",
+      "isin": "INE545A01024",
+      "date": "2026-09-07",
+      "class": "DEMERGER_EX_DATE",
+      "decided_by": "user",
+      "decided_at": "2026-12-04",
+      "evidence": "docs/DATASET_EXCEPTIONS_REVIEW_upstox-v3-1m-v001.md",
+      "note": "demerger / scheme ex-date (special pre-open; new price level persists); not price-adjusted"
+    },
+    {
+      "symbol": "RELIANCE",
+      "isin": "INE002A01018",
+      "date": "2023-07-20",
+      "class": "DEMERGER_EX_DATE",
+      "decided_by": "user",
+      "decided_at": "2026-12-04",
+      "evidence": "docs/DATASET_EXCEPTIONS_REVIEW_upstox-v3-1m-v001.md",
+      "note": "demerger / scheme ex-date (special pre-open; new price level persists); not price-adjusted"
+    },
+    {
+      "symbol": "ITC",
+      "isin": "INE154A01025",
+      "date": "2025-01-06",
+      "class": "DEMERGER_EX_DATE",
+      "decided_by": "user",
+      "decided_at": "2026-12-04",
+      "evidence": "docs/DATASET_EXCEPTIONS_REVIEW_upstox-v3-1m-v001.md",
+      "note": "demerger / scheme ex-date (special pre-open; new price level persists); not price-adjusted"
+    },
+    {
+      "symbol": "PAYTM",
+      "isin": "INE982J01020",
+      "date": "2024-02-02",
+      "class": "PRICE_BAND_MOVE",
+      "decided_by": "user",
+      "decided_at": "2026-12-04",
+      "evidence": "docs/DATASET_EXCEPTIONS_REVIEW_upstox-v3-1m-v001.md",
+      "note": "genuine price-band move; data accepted as observed; execution not assumed on this session"
+    },
+    {
+      "symbol": "IIFL",
+      "isin": "INE530B01024",
+      "date": "2024-03-05",
+      "class": "PRICE_BAND_MOVE",
+      "decided_by": "user",
+      "decided_at": "2026-12-04",
+      "evidence": "docs/DATASET_EXCEPTIONS_REVIEW_upstox-v3-1m-v001.md",
+      "note": "genuine price-band move; data accepted as observed; execution not assumed on this session"
+    },
+    {
+      "symbol": "TARIL",
+      "isin": "INE763I01026",
+      "date": "2025-11-10",
+      "class": "PRICE_BAND_MOVE",
+      "decided_by": "user",
+      "decided_at": "2026-12-04",
+      "evidence": "docs/DATASET_EXCEPTIONS_REVIEW_upstox-v3-1m-v001.md",
+      "note": "genuine price-band move; data accepted as observed; execution not assumed on this session"
+    },
+    {
+      "symbol": "AVANTIFEED",
+      "isin": "INE871C01038",
+      "date": "2026-02-03",
+      "class": "PRICE_BAND_MOVE",
+      "decided_by": "user",
+      "decided_at": "2026-12-04",
+      "evidence": "docs/DATASET_EXCEPTIONS_REVIEW_upstox-v3-1m-v001.md",
+      "note": "genuine price-band move; data accepted as observed; execution not assumed on this session"
+    },
+    {
+      "symbol": "SARDAEN",
+      "isin": "INE385C01021",
+      "date": "2025-08-04",
+      "class": "PRICE_BAND_MOVE",
+      "decided_by": "user",
+      "decided_at": "2026-12-04",
+      "evidence": "docs/DATASET_EXCEPTIONS_REVIEW_upstox-v3-1m-v001.md",
+      "note": "genuine price-band move; data accepted as observed; execution not assumed on this session"
+    },
+    {
+      "symbol": "TEJASNET",
+      "isin": "INE010J01012",
+      "date": "2024-10-21",
+      "class": "PRICE_BAND_MOVE",
+      "decided_by": "user",
+      "decided_at": "2026-12-04",
+      "evidence": "docs/DATASET_EXCEPTIONS_REVIEW_upstox-v3-1m-v001.md",
+      "note": "genuine price-band move; data accepted as observed; execution not assumed on this session"
+    },
+    {
+      "symbol": "GRAVITA",
+      "isin": "INE024L01027",
+      "date": "2025-04-07",
+      "class": "OPENING_BAND_PRINT",
+      "decided_by": "user",
+      "decided_at": "2026-12-04",
+      "evidence": "docs/DATASET_EXCEPTIONS_REVIEW_upstox-v3-1m-v001.md",
+      "note": "opening-auction print at the price band on a market-wide gap day; data accepted as observed; the opening print never guarantees execution",
+      "market_wide_gap": true
+    },
+    {
+      "symbol": "KIRLOSENG",
+      "isin": "INE146L01010",
+      "date": "2025-04-07",
+      "class": "OPENING_BAND_PRINT",
+      "decided_by": "user",
+      "decided_at": "2026-12-04",
+      "evidence": "docs/DATASET_EXCEPTIONS_REVIEW_upstox-v3-1m-v001.md",
+      "note": "opening-auction print at the price band on a market-wide gap day; data accepted as observed; the opening print never guarantees execution",
+      "market_wide_gap": true
+    },
+    {
+      "symbol": "NAVA",
+      "isin": "INE725A01030",
+      "date": "2025-04-07",
+      "class": "OPENING_BAND_PRINT",
+      "decided_by": "user",
+      "decided_at": "2026-12-04",
+      "evidence": "docs/DATASET_EXCEPTIONS_REVIEW_upstox-v3-1m-v001.md",
+      "note": "opening-auction print at the price band on a market-wide gap day; data accepted as observed; the opening print never guarantees execution",
+      "market_wide_gap": true
+    },
+    {
+      "symbol": "TECHNOE",
+      "isin": "INE285K01026",
+      "date": "2025-04-07",
+      "class": "OPENING_BAND_PRINT",
+      "decided_by": "user",
+      "decided_at": "2026-12-04",
+      "evidence": "docs/DATASET_EXCEPTIONS_REVIEW_upstox-v3-1m-v001.md",
+      "note": "opening-auction print at the price band on a market-wide gap day; data accepted as observed; the opening print never guarantees execution",
+      "market_wide_gap": true
+    },
+    {
+      "symbol": "SANSERA",
+      "isin": "INE953O01021",
+      "date": "2026-02-03",
+      "class": "OPENING_BAND_PRINT",
+      "decided_by": "user",
+      "decided_at": "2026-12-04",
+      "evidence": "docs/DATASET_EXCEPTIONS_REVIEW_upstox-v3-1m-v001.md",
+      "note": "opening-auction print at the price band on a market-wide gap day; data accepted as observed; the opening print never guarantees execution",
+      "market_wide_gap": true
+    },
+    {
+      "symbol": "NMDC",
+      "isin": "INE584A01023",
+      "date": "2022-10-27",
+      "class": "PRICE_BASIS_BREAK",
+      "decided_by": "user",
+      "decided_at": "2026-12-04",
+      "evidence": "docs/DATASET_EXCEPTIONS_REVIEW_upstox-v3-1m-v001.md",
+      "note": "rise on a likely demerger date with a zero-volume first bar; history before the date quarantined pending verification of its price basis; no price adjustment"
+    },
+    {
+      "symbol": "SCI",
+      "isin": "INE109A01011",
+      "date": "2023-03-31",
+      "class": "PRICE_BASIS_BREAK",
+      "decided_by": "user",
+      "decided_at": "2026-12-04",
+      "evidence": "docs/DATASET_EXCEPTIONS_REVIEW_upstox-v3-1m-v001.md",
+      "note": "rise on a likely demerger date with a zero-volume first bar; history before the date quarantined pending verification of its price basis; no price adjustment"
+    },
+    {
+      "symbol": "ASTERDM",
+      "isin": "INE914M01019",
+      "date": "2024-04-23",
+      "class": "SPECIAL_DIVIDEND_EX_DATE",
+      "decided_by": "user",
+      "decided_at": "2026-12-04",
+      "evidence": "docs/DATASET_EXCEPTIONS_REVIEW_upstox-v3-1m-v001.md",
+      "note": "special-dividend ex-date (gap 117.90 points); no estimated adjustment"
+    },
+    {
+      "symbol": "FORCEMOT",
+      "isin": "INE451A01017",
+      "date": "2024-02-14",
+      "class": "DATA_RESUMPTION",
+      "decided_by": "user",
+      "decided_at": "2026-12-04",
+      "evidence": "docs/DATASET_EXCEPTIONS_REVIEW_upstox-v3-1m-v001.md",
+      "note": "first session after the provider data hole 2023-10-26..2024-02-13"
+    },
+    {
+      "symbol": "RELIANCE",
+      "isin": "INE002A01018",
+      "date": "2025-08-14",
+      "class": "ORDINARY_DIVIDEND",
+      "decided_by": "user",
+      "decided_at": "2026-12-04",
+      "evidence": "docs/DATASET_EXCEPTIONS_REVIEW_upstox-v3-1m-v001.md",
+      "note": "ordinary dividend; prices accepted as-is; annotation only"
+    },
+    {
+      "symbol": "VEDL",
+      "isin": "INE205A01025",
+      "date": "2025-08-26",
+      "class": "ORDINARY_DIVIDEND",
+      "decided_by": "user",
+      "decided_at": "2026-12-04",
+      "evidence": "docs/DATASET_EXCEPTIONS_REVIEW_upstox-v3-1m-v001.md",
+      "note": "ordinary dividend; prices accepted as-is; annotation only"
+    },
+    {
+      "symbol": "KFINTECH",
+      "isin": "INE138Y01010",
+      "date": "2025-04-07",
+      "class": "OPENING_BAND_PRINT",
+      "decided_by": "user",
+      "decided_at": "2026-12-06",
+      "provisional": true,
+      "market_wide_gap": true,
+      "user_label": "OPENING_PRICE_BAND_PRINT",
+      "evidence": "docs/DATASET_EXCEPTIONS_REVIEW_upstox-v3-1m-v001.md (KFINTECH 2025-04-07)",
+      "note": "Opening print 828.80 = exactly -20.00 % of the validated official close 1036.00 (2025-04-04); first minute high 937.40, no later bar at or below the print; daily O/H/L/C 828.8/1030.0/828.8/996.2, volume 1,231,243. Nifty 50 opened -5.0 % (market-wide gap). Applicable price band NOT verified from an exchange record (inferred from the arithmetic only). Tradeable only because minute data shows trading away from the print before the earliest entry (09:20); the opening print is never a fill."
+    }
+  ],
+  "event_classes": {
+    "DEMERGER_EX_DATE": "event date excluded; post-event warm-up; pre-event history kept; no price adjustment",
+    "SPECIAL_DIVIDEND_EX_DATE": "event date excluded; post-event warm-up; no estimated adjustment",
+    "PRICE_BASIS_BREAK": "history before the event quarantined; event date excluded; post-event warm-up; no price adjustment",
+    "DATA_RESUMPTION": "resumption session excluded; post-event warm-up; missing sessions stay excluded",
+    "PRICE_BAND_MOVE": "data kept and explains the gap; the session is not tradeable (no assumed fill on a band move)",
+    "OPENING_BAND_PRINT": "data kept and explains the gap; tradeable (entries never fill at the opening print)",
+    "ORDINARY_DIVIDEND": "data kept and explains the gap; annotation only"
+  },
+  "post_event_warmup": {
+    "sessions": 20,
+    "rule": "after an event that breaks the price basis, the instrument is not tradeable until this many complete post-event sessions exist (they are served as history only); the event date itself is excluded",
+    "basis": "longest cross-session rolling lookback in the engine, determined 2026-12-04: max(indicators.rvol_lookback_sessions = 10 in every baseline and experiment, eligibility.avg_traded_value_sessions = 20 in common v1-v3, previous close = 1) = 20; the backtest engine refuses a configuration that needs more"
+  },
+  "_history": [
+    {
+      "at": "2026-12-04",
+      "change": "version 2: user decisions on the 29 readiness exceptions recorded as classified_events; the 5 unresolved_corporate_actions moved there (3 demergers -> DEMERGER_EX_DATE, 2 dividends -> ORDINARY_DIVIDEND); gap rule uses the validated official close",
+      "moved_entries": [
+        {
+          "symbol": "RELIANCE",
+          "type": "demerger",
+          "ex_date": "2023-07-20",
+          "treatment": "not adjusted by Upstox (raw drop)",
+          "evidence": "pilot section 4"
+        },
+        {
+          "symbol": "ITC",
+          "type": "demerger",
+          "ex_date": "2025-01-06",
+          "treatment": "not adjusted by Upstox",
+          "evidence": "pilot section 4"
+        },
+        {
+          "symbol": "VEDL",
+          "type": "demerger / restructuring",
+          "ex_date": "2026-04-30",
+          "treatment": "not adjusted (-62.6 % gap); terms not verified",
+          "evidence": "pilot section 4"
+        },
+        {
+          "symbol": "RELIANCE",
+          "type": "dividend",
+          "ex_date": "2025-08-14",
+          "treatment": "not adjusted",
+          "evidence": "pilot section 4"
+        },
+        {
+          "symbol": "VEDL",
+          "type": "dividend",
+          "ex_date": "2025-08-26",
+          "treatment": "not adjusted (gap about equal to the dividend)",
+          "evidence": "pilot section 4"
+        }
+      ]
+    },
+    {
+      "at": "2026-12-10",
+      "change": "version 4: user decisions 2026-12-09: 1d quarantine of the verified daily/1-minute mismatch periods of BANKBARODA, BPCL, CANBK, HINDPETRO, IOC, M&MFIN, MPHASIS, SOBHA, TATACONSUM, TATASTEEL, TECHM, UNIONBANK, UTIAMC; VEDL 1d quarantine narrowed from 2000-01-01..2026-12-02 to 2022-01 and 2023-07",
+      "previous_vedl_entry": {
+        "from": "2000-01-01",
+        "to": "2026-12-02",
+        "intervals": [
+          "1d"
+        ]
+      },
+      "evidence": "runtime/qualification/daily-1m-close-mismatch-20261210.json"
+    }
+  ]
+}

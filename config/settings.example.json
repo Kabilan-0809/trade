@@ -1,0 +1,8 @@
+{
+  "mode": "paper",
+  "market_data": {
+    "provider": "upstox",
+    "quote_max_age_seconds": 60,
+    "candle_grace_seconds": 90
+  }
+}

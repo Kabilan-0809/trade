@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "kind": "experiment",
+  "id": "mom_sep_0_2",
+  "base": "momentum_continuation@2",
+  "purpose": "sensitivity",
+  "change": {
+    "path": "entry.min_ema_separation_atr",
+    "value": 0.2
+  },
+  "description": "Momentum EMA separation 0.2 ATR."
+}

@@ -1,0 +1,9 @@
+[project]
+name = "nse-trader"
+version = "0.2.0"
+description = "NSE intraday trading agent: deterministic Python core orchestrated by Claude Code"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.setuptools]
+packages = ["nse_trader", "nse_trader.marketdata", "nse_trader.brokers", "nse_trader.brokers.upstox"]

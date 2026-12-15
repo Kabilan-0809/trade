@@ -1,0 +1,52 @@
+{
+  "_note": "NSE equity trading holidays by year. Fill from the official NSE circular and set verified to true with the source. Unverified or missing years are reported as warnings by the clock.",
+  "years": {
+    "2026": {
+      "status": "provider",
+      "verified": false,
+      "source": "Upstox GET /v2/market/holidays (public)",
+      "fetched_at": "2026-12-03T00:53:29+05:30",
+      "holidays": {
+        "2026-01-15": "Municipal Corporation Election",
+        "2026-01-26": "Republic Day",
+        "2026-03-03": "Holi",
+        "2026-03-26": "Ram Navami",
+        "2026-03-31": "Mahavir Jayanti",
+        "2026-04-03": "Good Friday",
+        "2026-04-14": "Dr. Baba Saheb Ambedkar Jayanti",
+        "2026-05-01": "Maharashtra Day",
+        "2026-05-28": "Bakri Id / Eid-ul-Adha",
+        "2026-06-26": "Muharram",
+        "2026-09-14": "Ganesh Chaturthi",
+        "2026-10-02": "Gandhi Jayanti",
+        "2026-10-20": "Dussehra",
+        "2026-11-10": "Diwali-Balipratipada",
+        "2026-11-24": "Guru Nanak Jayanti",
+        "2026-12-25": "Christmas"
+      },
+      "special_sessions": {
+        "2026-02-01": {
+          "name": "Budget Day Session",
+          "open": "09:15",
+          "close": "15:30"
+        },
+        "2026-11-08": {
+          "name": "Diwali Laxmi Pujan",
+          "open": "14:20",
+          "close": "15:30"
+        }
+      },
+      "notes": [
+        "2026-02-19 SETTLEMENT_HOLIDAY (Chhatrapati Shivaji Maharaj Jayanti): NSE open",
+        "2026-03-19 SETTLEMENT_HOLIDAY (Gudi Padwa): NSE open",
+        "2026-04-01 SETTLEMENT_HOLIDAY (Annual Bank Closing): NSE open",
+        "2026-08-26 SETTLEMENT_HOLIDAY (Id-E-Milad): NSE open"
+      ]
+    },
+    "2027": {
+      "verified": false,
+      "source": null,
+      "holidays": {}
+    }
+  }
+}

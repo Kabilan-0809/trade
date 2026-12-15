@@ -1,0 +1,11 @@
+# runtime state, market data, secrets
+runtime/
+data/
+.env
+config/settings.json
+
+# python
+__pycache__/
+*.pyc
+.venv/
+config/data_permissions.json

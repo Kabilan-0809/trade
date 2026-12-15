@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "kind": "experiment",
+  "id": "mom_long_only",
+  "base": "momentum_continuation@2",
+  "purpose": "variant",
+  "change": {
+    "path": "sides",
+    "value": [
+      "long"
+    ]
+  },
+  "description": "Momentum, long side only."
+}

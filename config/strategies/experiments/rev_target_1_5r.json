@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "kind": "experiment",
+  "id": "rev_target_1_5r",
+  "base": "vwap_reversal@2",
+  "purpose": "variant",
+  "change": {
+    "path": "exits.target_r",
+    "value": 1.5
+  },
+  "description": "Reversal with a fixed 1.5R target instead of the signal-time VWAP target."
+}

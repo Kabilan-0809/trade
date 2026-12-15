@@ -1,0 +1,91 @@
+{
+ "version": 1,
+ "name": "upstox-v3-pilot",
+ "purpose": "Stage 1.4: qualify Upstox V3 historical candles on a representative 20-stock sample. A pilot, not Nifty 500 readiness. Raw candles are analysed in memory and not stored; only the report is written.",
+ "periods": [
+  {"name": "2022-01", "from": "2022-01-01", "to": "2022-01-31", "why": "first documented month of minute data"},
+  {"name": "2023-07", "from": "2023-07-01", "to": "2023-07-31", "why": "older period; RELIANCE demerger 2023-07-20"},
+  {"name": "2024-10", "from": "2024-10-01", "to": "2024-10-31", "why": "RELIANCE bonus and DRREDDY split 2024-10-28"},
+  {"name": "2025-06", "from": "2025-06-01", "to": "2025-06-30", "why": "BAJFINANCE split + bonus 2025-06-16"},
+  {"name": "2026-11", "from": "2026-11-01", "to": "2026-11-30", "why": "recent; includes the 2026-11-08 Muhurat special session"}
+ ],
+ "event_periods": [
+  {"name": "2025-01", "from": "2025-01-01", "to": "2025-01-31", "symbols": ["ITC"], "why": "ITC Hotels demerger 2025-01-06"},
+  {"name": "2025-08", "from": "2025-08-01", "to": "2025-08-31", "symbols": ["HDFCBANK", "RELIANCE", "VEDL"], "why": "HDFCBANK bonus 2025-08-26; RELIANCE dividend 2025-08-14; VEDL dividend late August"}
+ ],
+ "intervals_minutes": [1, 5, 15],
+ "boundary_probe": {"symbols": ["RELIANCE", "INFY"], "interval": 5, "from": "2021-12-01", "to": "2021-12-31",
+                    "why": "minute data is documented from January 2022; check what an earlier request returns"},
+ "limit_probes": [
+  {"symbol": "RELIANCE", "unit": "minutes", "interval": 1, "from": "2024-09-01", "to": "2024-10-31", "why": "61 days at 1 minute, above the documented 1 month"},
+  {"symbol": "RELIANCE", "unit": "minutes", "interval": 15, "from": "2024-08-01", "to": "2024-10-31", "why": "92 days at 15 minutes, above the documented 1 month"},
+  {"symbol": "RELIANCE", "unit": "days", "interval": 1, "from": "2010-01-01", "to": "2021-12-31", "why": "12 years of daily bars, above the documented 1 decade"}
+ ],
+ "indices": [
+  {"key": "NSE_INDEX|Nifty 50", "label": "NIFTY 50", "role": "session reference (an index has a value every session)"},
+  {"key": "NSE_INDEX|Nifty Bank", "label": "NIFTY BANK", "role": "supported index"}
+ ],
+ "stocks": [
+  {"symbol": "RELIANCE", "category": "liquid; bonus; demerger; dividends"},
+  {"symbol": "HDFCBANK", "category": "liquid; bonus"},
+  {"symbol": "ICICIBANK", "category": "liquid"},
+  {"symbol": "INFY", "category": "liquid"},
+  {"symbol": "SBIN", "category": "liquid"},
+  {"symbol": "BAJFINANCE", "category": "liquid; split + bonus (ISIN changed)"},
+  {"symbol": "DRREDDY", "category": "liquid; split (ISIN changed)"},
+  {"symbol": "ITC", "category": "liquid; demerger"},
+  {"symbol": "VEDL", "category": "liquid; large dividends"},
+  {"symbol": "LICI", "category": "listed 2022-05"},
+  {"symbol": "JIOFIN", "category": "listed 2023-08 (demerged from RELIANCE)"},
+  {"symbol": "BAJAJHFL", "category": "listed 2024-09"},
+  {"symbol": "HYUNDAI", "category": "listed 2024-10"},
+  {"symbol": "SWIGGY", "category": "listed 2024-11"},
+  {"symbol": "ITCHOTELS", "category": "listed 2025-01 (demerged from ITC)"},
+  {"symbol": "HEGRAPHITE", "category": "series BE in the current universe"}
+ ],
+ "selected_by_rule": [
+  {"rule": "lowest_traded_value", "count": 3, "series": "EQ", "derivatives": false,
+   "category": "lower liquidity, no derivatives"},
+  {"rule": "median_traded_value", "count": 1, "series": "EQ", "derivatives": false,
+   "category": "typical liquidity, no derivatives"}
+ ],
+ "liquidity_measure": "today's traded value from one live quote snapshot of all universe members (volume x last price, computed in Python); one session only, used for selection, not as a liquidity statistic",
+ "known_raw_values": [
+  {"symbol": "RELIANCE", "date": "2024-10-25", "field": "close", "value": 2655.70,
+   "source": "NSE MCP get_stock_history, raw/unadjusted, recorded in SYSTEM_CAPABILITIES 5.6 (2026-12-03)"},
+  {"symbol": "RELIANCE", "date": "2024-10-28", "field": "close", "value": 1334.35,
+   "source": "NSE MCP get_stock_history, raw/unadjusted, recorded in SYSTEM_CAPABILITIES 5.6 (2026-12-03)"},
+  {"symbol": "HDFCBANK", "date": "2025-08-25", "field": "close", "value": 1964.10,
+   "source": "NSE MCP get_stock_history, raw/unadjusted, recorded in SYSTEM_CAPABILITIES 5.6 (2026-12-03)"},
+  {"symbol": "HDFCBANK", "date": "2025-08-26", "field": "close", "value": 973.40,
+   "source": "NSE MCP get_stock_history, raw/unadjusted, recorded in SYSTEM_CAPABILITIES 5.6 (2026-12-03)"},
+  {"symbol": "RELIANCE", "date": "2026-11-08", "field": "close", "value": 1324.0,
+   "source": "Upstox daily bar recorded in SYSTEM_CAPABILITIES 5.6; equals NSE prevClose on 2026-11-09"}
+ ],
+ "events": [
+  {"symbol": "RELIANCE", "type": "bonus", "ex_date": "2024-10-28", "ratio": "1:1", "price_factor": 0.5,
+   "source": "NSE MCP get_corporate_actions adjustmentFactor 0.5 (SYSTEM_CAPABILITIES 5.6)"},
+  {"symbol": "RELIANCE", "type": "demerger", "ex_date": "2023-07-20", "ratio": "1 JIOFIN per RELIANCE", "price_factor": null,
+   "source": "NSE MCP get_corporate_actions type OTHER, factor 1.0; raw move -7.8 % (SYSTEM_CAPABILITIES 5.6)"},
+  {"symbol": "RELIANCE", "type": "dividend", "ex_date": "2025-08-14", "ratio": "Rs 5.50", "price_factor": null,
+   "source": "public reports (Business Today, Angel One), ex-date = record date 2025-08-14"},
+  {"symbol": "RELIANCE", "type": "dividend", "ex_date": "2026-06-05", "ratio": "Rs 6.00", "price_factor": null,
+   "source": "public reports of the FY2025-26 final dividend, record date 2026-06-05 (not independently confirmed)"},
+  {"symbol": "HDFCBANK", "type": "bonus", "ex_date": "2025-08-26", "ratio": "1:1", "price_factor": 0.5,
+   "source": "NSE MCP get_corporate_actions adjustmentFactor 0.5 (SYSTEM_CAPABILITIES 5.6)"},
+  {"symbol": "DRREDDY", "type": "split", "ex_date": "2024-10-28", "ratio": "5:1 (FV 5 to 1)", "price_factor": 0.2,
+   "source": "NSE MCP get_corporate_actions / breadth -79.9 % on 2024-10-28 (SYSTEM_CAPABILITIES 5.6)"},
+  {"symbol": "BAJFINANCE", "type": "split+bonus", "ex_date": "2025-06-16", "ratio": "split 1:2 (FV 2 to 1) and bonus 4:1", "price_factor": 0.1,
+   "source": "public reports (Business Today 2025-06-16, Angel One): ex-date and record date 2025-06-16; new ISIN from the ex-date"},
+  {"symbol": "ITC", "type": "demerger", "ex_date": "2025-01-06", "ratio": "1 ITCHOTELS per 10 ITC", "price_factor": null,
+   "source": "public reports (Business Standard, Business Today): ex/record date 2025-01-06 with a special pre-open session"},
+  {"symbol": "VEDL", "type": "dividend", "ex_date": "2025-08-27", "ratio": "Rs 16 interim", "price_factor": null,
+   "source": "public reports: record date 2025-08-27 (one report says ex-date 2025-08-26; under T+1 ex-date = record date)"}
+ ],
+ "old_instrument_keys": [
+  {"symbol": "BAJFINANCE", "key": "NSE_EQ|INE296A01024", "valid_until": "2025-06-13",
+   "source": "ISIN before the 2025-06-16 sub-division (public sources; unverified, the API answer is the test)"},
+  {"symbol": "DRREDDY", "key": "NSE_EQ|INE089A01023", "valid_until": "2024-10-25",
+   "source": "ISIN before the 2024-10-28 sub-division (public sources; unverified, the API answer is the test)"}
+ ]
+}

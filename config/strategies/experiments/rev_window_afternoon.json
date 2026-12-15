@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "kind": "experiment",
+  "id": "rev_window_afternoon",
+  "base": "vwap_reversal@2",
+  "purpose": "sensitivity",
+  "change": {
+    "path": "windows",
+    "value": [
+      "afternoon"
+    ]
+  },
+  "description": "Reversal, afternoon window only."
+}

@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "_note": "SHA-256 of the canonical JSON of each baseline. Baselines are immutable: to change one, add <id>.v<N+1>.json and a new entry here; never edit a locked file. 'current' names the version new runs use; older versions stay loadable for reproducibility.",
+  "baselines": {
+    "common@1": "289936ff9795530ca6d54b69ced1eafd22794fad814f809ca06cb19f467fd940",
+    "execution@1": "79c610eee5fb9f5d65f547efb6efef6f4fdf7102ebf68f05aaff40273fa1736c",
+    "momentum_continuation@1": "c53c31170cb5c8d6a827e5d175d1f1d10ecf59c9ae4851d205f60b10254b2262",
+    "portfolio@1": "e831f3e49a49cbca267c3c2f111026dab7741f557b20243d2b77ce2cdcfad228",
+    "vwap_reversal@1": "409482f698c979dd5a6d36bd20fb45647156ffb117cccf05c3a0d22ffffa5e52",
+    "common@2": "8ac041b3a84767da65c16150b442992789700bb268ec5f263d03c983d662787d",
+    "execution@2": "6777ef08bb8c963dfb209fbb55e62a7732a7048bee9a8037326c8af2ebc39adf",
+    "momentum_continuation@2": "b6a41ac7465c31c63003bf4e6d2f0526da3a2cd51c07576095241c947f8c174e",
+    "portfolio@2": "dfe6f7d468c79d188176da4140547a12e4b06a7e507ca5668d3028d758694387",
+    "vwap_reversal@2": "f4198581f62fc8abfaa0dbe0e1e3f2898a33ce3d10f5f54233ef3950d5a1634e",
+    "common@3": "54419438f902fecbdaef52a088ea956f2ef7e0358ee1968411c7f2923b51313d",
+    "simulator@1": "c8bac0cbc996aa06e49966039e3ffa0e492e4d506e92ff336810b31ad697a5c9",
+    "simulator@2": "1aa4ef15e510ce7495c0d51adecd83d4e2f878f1222e45b92d2d65c0db0ce5ac"
+  },
+  "current": {
+    "common": 3,
+    "momentum_continuation": 2,
+    "vwap_reversal": 2,
+    "portfolio": 2,
+    "execution": 2,
+    "simulator": 2
+  }
+}

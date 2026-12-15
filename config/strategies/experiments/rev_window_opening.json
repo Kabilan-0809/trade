@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "kind": "experiment",
+  "id": "rev_window_opening",
+  "base": "vwap_reversal@2",
+  "purpose": "sensitivity",
+  "change": {
+    "path": "windows",
+    "value": [
+      "opening"
+    ]
+  },
+  "description": "Reversal, opening window only."
+}

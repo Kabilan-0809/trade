@@ -1,0 +1,150 @@
+{
+ "what": "offline scanner benchmark on SYNTHETIC data (not NSE data)",
+ "code_version": "0.7.0",
+ "config_version": "0.5.0",
+ "python": "3.11.0",
+ "os": "Windows 10",
+ "cpu_count": 16,
+ "universe_size": 501,
+ "dataset": {
+  "generation_seconds": 27.356,
+  "size_mb": 31.4,
+  "intraday_sessions": 12,
+  "daily_sessions": 40
+ },
+ "cold_scan_12_00": {
+  "stage1_quotes": 6.4779,
+  "stage1_daily_and_ranking": 0.9756,
+  "stage2_quality_eligibility": 3.3509,
+  "stage2_indicators": 3.1071,
+  "stage2_classification": 0.0779,
+  "stage2_total": 6.5446,
+  "report": 0.0102,
+  "total": 14.0084
+ },
+ "warm_scans": [
+  {
+   "time": "09:20",
+   "median_of_3": {
+    "stage1_quotes": 0.6625,
+    "stage1_daily_and_ranking": 0.9383,
+    "stage2_quality_eligibility": 0.6581,
+    "stage2_indicators": 2.3242,
+    "stage2_classification": 0.0104,
+    "stage2_total": 2.9981,
+    "report": 0.0054,
+    "total": 4.5986
+   },
+   "status": "ok",
+   "summary": {
+    "stocks": 501,
+    "assessed": 501,
+    "unusable": 0,
+    "top_gainers": 10,
+    "top_losers": 10,
+    "trending_up": 0,
+    "trending_down": 0,
+    "sideways": 0,
+    "long_candidates": 0,
+    "short_candidates": 0,
+    "excluded": 501
+   }
+  },
+  {
+   "time": "10:30",
+   "median_of_3": {
+    "stage1_quotes": 0.6637,
+    "stage1_daily_and_ranking": 0.9383,
+    "stage2_quality_eligibility": 0.7428,
+    "stage2_indicators": 2.6998,
+    "stage2_classification": 0.0878,
+    "stage2_total": 3.5383,
+    "report": 0.0113,
+    "total": 5.1506
+   },
+   "status": "ok",
+   "summary": {
+    "stocks": 501,
+    "assessed": 501,
+    "unusable": 6,
+    "top_gainers": 10,
+    "top_losers": 10,
+    "trending_up": 149,
+    "trending_down": 113,
+    "sideways": 233,
+    "long_candidates": 99,
+    "short_candidates": 66,
+    "excluded": 336
+   }
+  },
+  {
+   "time": "12:00",
+   "median_of_3": {
+    "stage1_quotes": 0.6612,
+    "stage1_daily_and_ranking": 0.9334,
+    "stage2_quality_eligibility": 0.8274,
+    "stage2_indicators": 2.951,
+    "stage2_classification": 0.0735,
+    "stage2_total": 3.8589,
+    "report": 0.01,
+    "total": 5.5028
+   },
+   "status": "degraded",
+   "summary": {
+    "stocks": 501,
+    "assessed": 501,
+    "unusable": 84,
+    "top_gainers": 10,
+    "top_losers": 10,
+    "trending_up": 112,
+    "trending_down": 82,
+    "sideways": 223,
+    "long_candidates": 72,
+    "short_candidates": 39,
+    "excluded": 390
+   }
+  },
+  {
+   "time": "15:25",
+   "median_of_3": {
+    "stage1_quotes": 0.6669,
+    "stage1_daily_and_ranking": 1.0206,
+    "stage2_quality_eligibility": 1.0428,
+    "stage2_indicators": 4.0844,
+    "stage2_classification": 0.0737,
+    "stage2_total": 5.2075,
+    "report": 0.01,
+    "total": 6.9074
+   },
+   "status": "degraded",
+   "summary": {
+    "stocks": 501,
+    "assessed": 501,
+    "unusable": 87,
+    "top_gainers": 10,
+    "top_losers": 10,
+    "trending_up": 64,
+    "trending_down": 97,
+    "sideways": 253,
+    "long_candidates": 37,
+    "short_candidates": 69,
+    "excluded": 395
+   }
+  }
+ ],
+ "full_session": {
+  "points": 76,
+  "wall_seconds": 341.95,
+  "scan_mean_seconds": 4.3774,
+  "scan_p50_seconds": 3.9883,
+  "scan_max_seconds": 8.5225,
+  "statuses": {
+   "degraded": 50,
+   "ok": 26
+  },
+  "session_sha256": "e6ae102424f016a39e1a8222e6f89782535982c2abfb24b1eb2eaefe400916d1"
+ },
+ "code_version_note": "process started before the version string was bumped to 0.8.0; the code measured is identical to 0.8.0",
+ "os_note": "platform.release() reports Windows 11 as '10'",
+ "run_date": "2026-12-03"
+}

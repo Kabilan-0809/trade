@@ -1,0 +1,30 @@
+{
+  "format": 1,
+  "kind": "portfolio",
+  "id": "portfolio",
+  "version": 2,
+  "status": "research_baseline",
+  "description": "Research capital and risk defaults v2 (Q8, Q9). Not approved real-money risk settings.",
+  "initial_capital": 1000000.0,
+  "books": "separate",
+  "limits": {
+    "max_open_positions": 5,
+    "max_long_positions": 3,
+    "max_short_positions": 3,
+    "risk_per_trade_pct": 0.25,
+    "max_open_risk_pct": 1.0,
+    "max_daily_loss_pct": 1.0,
+    "max_gross_exposure_pct": 100.0,
+    "pyramiding": false,
+    "max_positions_per_symbol": 1
+  },
+  "sizing": {
+    "method": "fixed_fractional_risk",
+    "max_participation_pct_of_bar_volume": 10.0,
+    "quantity_step": 1,
+    "participation_basis": "mean_volume_prior_completed_1m_bars",
+    "participation_lookback_bars": 5,
+    "_note": "Quantity <= 10 % of the mean volume of the 5 completed 1-minute bars before the entry bar. A volume-based execution proxy, not guaranteed liquidity; the entry bar's own volume is never used to justify a fill at its open."
+  },
+  "initial_capital_label": "PROVISIONAL RESEARCH PLACEHOLDER: configurable, not approved real-money capital"
+}

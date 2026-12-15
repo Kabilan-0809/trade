@@ -1,0 +1,50 @@
+{
+  "format": 1,
+  "kind": "simulator",
+  "id": "simulator",
+  "version": 2,
+  "status": "research_baseline",
+  "description": "Event-driven execution simulator v2 (Phase 5 corrections). As v1, plus: explicit exit-liquidity scenarios (strict / exploratory) instead of filling the remaining quantity, a post-fill risk check with no tolerance, cost-aware pre-trade sizing, and explicit unresolved-exposure reporting with no multi-session continuation. Historical replay, paper simulation and synthetic runs only; live mode is refused.",
+  "event_order": [
+    "validate_bar",
+    "opening_gaps_and_pending_exits",
+    "scheduled_entries_at_open",
+    "intrabar_stop_target",
+    "completed_5m_signals",
+    "schedule_entries_next_open",
+    "completed_bar_time_exits",
+    "update_portfolio_and_audit"
+  ],
+  "bar_alignment": "1-minute bars are aligned to 09:15 IST. The 5-minute bar [S, S+5) is derived from the 1-minute bars S..S+4 and is complete only when all five are valid; it is decided at T = S+5, after the 1-minute bar starting S+4 has been processed. Orders decided at T execute from the 1-minute bar starting at T.",
+  "entry_window_minutes": 5,
+  "partial_fills": true,
+  "fill_capacity": "participation_cap_prior_completed_1m_bars",
+  "liquidity_scenarios": {
+    "strict": {
+      "insufficient_volume_evidence": "no_fill"
+    },
+    "exploratory": {
+      "insufficient_volume_evidence": "reduced_lookback",
+      "min_evidence_bars": 1
+    }
+  },
+  "default_liquidity_scenario": "strict",
+  "zero_volume_bar": "no_fill",
+  "max_stale_minutes": 5,
+  "data_fault_policy": "no_new_entries_for_symbol_after_fault",
+  "session_last_bar": "15:29",
+  "pre_trade_reference": "last_completed_close_moved_against_trade_by_scenario_slippage",
+  "pre_trade_cost_projection": true,
+  "post_fill_risk_check": {
+    "limits": [
+      "max_open_risk_pct",
+      "max_gross_exposure_pct",
+      "capital_1x_equity"
+    ],
+    "tolerance_pct": 0,
+    "on_breach": "halt_new_entries_rest_of_trading_day"
+  },
+  "session_end": "unresolved_positions_remain_open_and_reported",
+  "session_continuation_policy": "none",
+  "_note": "Capacity per 1-minute bar for entries and exits is the participation cap of the portfolio spec on the completed 1-minute bars of the session before that bar (never the bar's own volume). Entries fail closed without full evidence in every scenario. Exits without full evidence: strict = no fill, the exit stays pending and is retried; exploratory = the same participation % of the mean volume of the k >= min_evidence_bars prior bars that exist, labelled LIQUIDITY ASSUMED and reported separately; with fewer bars no fill. Liquidity is never unlimited. After every actual fill, open risk, gross exposure and capital are re-checked against the limits with no tolerance; a breach halts new entries for the trading day and never closes a position by itself. At session end a position without an executable exit stays OPEN, is reported UNRESOLVED with its remaining quantity and, separately, its last known price and valuation; it is never squared off at the last close and never carried into another session (no continuation policy exists)."
+}

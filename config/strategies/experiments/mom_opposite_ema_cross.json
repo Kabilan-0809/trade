@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "kind": "experiment",
+  "id": "mom_opposite_ema_cross",
+  "base": "momentum_continuation@2",
+  "purpose": "variant",
+  "change": {
+    "path": "exits.opposite_ema_cross",
+    "value": true
+  },
+  "description": "Momentum with the signal-failure exit: leave at the next 1-minute open after a completed 5-minute bar on which EMA9 and EMA21 have crossed against the trade (Q2: not part of the baseline)."
+}

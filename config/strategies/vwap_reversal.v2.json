@@ -1,0 +1,53 @@
+{
+  "format": 1,
+  "kind": "strategy",
+  "id": "vwap_reversal",
+  "version": 2,
+  "status": "research_baseline",
+  "description": "VWAP reversal v2 (Q11: consecutive lower/higher closes; Q3: swing stop over 3 bars incl. the signal bar + 0.1 ATR; VWAP target frozen at the signal). Proposed research baseline; not evidence of profitability.",
+  "sides": [
+    "long",
+    "short"
+  ],
+  "windows": [
+    "opening",
+    "mid_morning",
+    "afternoon",
+    "late"
+  ],
+  "indicators": {
+    "ema_fast": 9,
+    "ema_slow": 21,
+    "atr_period": 14,
+    "rvol_lookback_sessions": 10,
+    "er_periods": 12,
+    "er_cross_sessions": false,
+    "ema_slope_bars": 3,
+    "vwap_cross_lookback": 12
+  },
+  "entry": {
+    "require_top_n": true,
+    "min_vwap_extension_atr": 1.5,
+    "prior_trend_bars": 2,
+    "confirmation": "close_beyond_previous_extreme",
+    "require_close_vs_ema_fast": true,
+    "min_relative_volume": 1.2,
+    "prior_trend_rule": "consecutive_closes",
+    "pattern_bars_same_session": true
+  },
+  "_note": "exits.target_r null = target at the session VWAP of the signal bar (fixed at signal time, never a later VWAP); a number = fixed R-multiple target. min_reward_r: reject the trade at fill if the target is less than this many R from the actual entry. prior_trend_rule consecutive_closes: long needs close(B-1) < close(B-2) and close(B-2) < close(B-3) (short mirrored), never close vs own open. All pattern bars (B-3..B0) must be today's and contiguous, so the earliest reversal decision is 09:35.",
+  "exits": {
+    "stop": "swing_extreme_including_signal_bar",
+    "swing_bars": 3,
+    "stop_buffer_atr": 0.1,
+    "target_r": null,
+    "min_reward_r": 1.0,
+    "time_exit_bars": 6,
+    "vwap_target": "frozen_at_signal"
+  },
+  "ranking": [
+    "vwap_extension_atr",
+    "relative_volume",
+    "confirmation_strength_atr"
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "kind": "strategy",
+  "id": "momentum_continuation",
+  "version": 2,
+  "status": "research_baseline",
+  "description": "Momentum continuation v2 (Q2: baseline exits are 1.2 ATR stop, 2R target, 12-bar time exit and 15:10 square-off only; Q7: earliest decision 10:20). Proposed research baseline; not evidence of profitability.",
+  "sides": [
+    "long",
+    "short"
+  ],
+  "windows": [
+    "opening",
+    "mid_morning",
+    "afternoon",
+    "late"
+  ],
+  "indicators": {
+    "ema_fast": 9,
+    "ema_slow": 21,
+    "atr_period": 14,
+    "rvol_lookback_sessions": 10,
+    "er_periods": 12,
+    "er_cross_sessions": false,
+    "ema_slope_bars": 3,
+    "vwap_cross_lookback": 12
+  },
+  "entry": {
+    "require_top_n": true,
+    "min_ema_separation_atr": 0.3,
+    "min_ema_slow_slope": 0.0,
+    "min_relative_volume": 1.5,
+    "min_efficiency_ratio": 0.3,
+    "max_vwap_crossings": 2,
+    "require_session_direction": true,
+    "require_close_vs_vwap": true,
+    "earliest_decision_time": "10:20"
+  },
+  "exits": {
+    "stop_atr": 1.2,
+    "target_r": 2.0,
+    "time_exit_bars": 12,
+    "opposite_ema_cross": false,
+    "close_cross_ema_fast": false
+  },
+  "ranking": [
+    "abs_change_pct",
+    "relative_volume",
+    "ema_separation_atr"
+  ],
+  "_note": "earliest_decision_time 10:20 follows from the current-session warm-up (ER12 needs 13 closes and VWAP crossings 12 bars of today). VWAP crossings and ER are never carried across sessions in the baseline. Opposite-EMA-cross and close-crosses-EMA9 exits exist only as experiments."
+}

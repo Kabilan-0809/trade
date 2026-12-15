@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "kind": "experiment",
+  "id": "rev_rvol_1_0",
+  "base": "vwap_reversal@2",
+  "purpose": "sensitivity",
+  "change": {
+    "path": "entry.min_relative_volume",
+    "value": 1.0
+  },
+  "description": "Reversal RVOL threshold 1.0."
+}

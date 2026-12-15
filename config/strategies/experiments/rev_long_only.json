@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "kind": "experiment",
+  "id": "rev_long_only",
+  "base": "vwap_reversal@2",
+  "purpose": "variant",
+  "change": {
+    "path": "sides",
+    "value": [
+      "long"
+    ]
+  },
+  "description": "VWAP reversal, long side only."
+}

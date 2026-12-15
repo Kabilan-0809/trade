@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "kind": "experiment",
+  "id": "mom_rvol_1_2",
+  "base": "momentum_continuation@2",
+  "purpose": "sensitivity",
+  "change": {
+    "path": "entry.min_relative_volume",
+    "value": 1.2
+  },
+  "description": "Momentum RVOL threshold 1.2."
+}

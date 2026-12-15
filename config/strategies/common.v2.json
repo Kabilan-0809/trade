@@ -1,0 +1,60 @@
+{
+  "format": 1,
+  "kind": "common",
+  "id": "common",
+  "version": 2,
+  "status": "research_baseline",
+  "description": "Shared research settings v2 (user decisions 2026-12-04: Q1 option c, Q4 previous-close cross-check, Q7). Research parameters, not exchange rules and not approved real-money settings.",
+  "decision_interval_minutes": 5,
+  "execution_interval_minutes": 1,
+  "universe": {
+    "index": "NIFTY500",
+    "top_n": 10,
+    "survivorship_note": "Current Nifty 500 constituents applied to all history; no point-in-time membership (survivorship bias)."
+  },
+  "windows": {
+    "opening": {
+      "start": "09:20",
+      "end": "10:30"
+    },
+    "mid_morning": {
+      "start": "10:30",
+      "end": "12:00"
+    },
+    "afternoon": {
+      "start": "12:00",
+      "end": "14:00"
+    },
+    "late": {
+      "start": "14:00",
+      "end": "14:30"
+    }
+  },
+  "_note": "A window holds decision times T (close of a completed 5-minute bar) with start <= T < end. Entry is at the 1-minute open at T, so no entry is filled at or after entry_cutoff. Historical policy (Q1 c): long-side restriction evidence that is not dated for the session (series, suspension, MIS, surveillance) is ASSUMED and labelled, never verified; shorts without dated evidence are rejected. Missing circuit limits in history are an execution uncertainty attached to the signal, not a pass; live/paper fail closed.",
+  "entry_cutoff": "14:30",
+  "square_off": "15:10",
+  "exclude_from": "15:15",
+  "eligibility": {
+    "allowed_series": [
+      "EQ"
+    ],
+    "min_price": 50.0,
+    "min_avg_daily_traded_value": 50000000.0,
+    "avg_traded_value_sessions": 20,
+    "require_valid_indicators": true,
+    "reject_unknown_short_eligibility": true,
+    "min_circuit_room_pct": 1.0
+  },
+  "historical_eligibility_policy": "longs_assumed_shorts_rejected",
+  "previous_close": {
+    "_note": "Upstox daily close of the previous regular session, cross-checked against that session's valid 1-minute bars: NSE's official close is a weighted average of the last 30 minutes, so it must lie within the 1-minute low/high range from cross_check_from to the close (+/- tolerance_pct of the close; tolerance is PROVISIONAL). Disagreement quarantines the stock's observation for the session; no other value is substituted. Without valid 1-minute bars the close is used and labelled as not cross-checked.",
+    "basis": "upstox_daily_close",
+    "cross_check": "within_last_30min_1m_range",
+    "cross_check_from": "15:00",
+    "tolerance_pct": 0.1,
+    "on_disagreement": "quarantine_observation",
+    "when_not_checkable": "use_labelled"
+  },
+  "missing_circuit_evidence": "historical_execution_uncertainty",
+  "tradability_assumption_label": "UNVERIFIED HISTORICAL TRADABILITY ASSUMPTION"
+}

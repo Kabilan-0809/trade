@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "kind": "experiment",
+  "id": "portfolio_shared_capital",
+  "base": "portfolio@2",
+  "purpose": "portfolio",
+  "change": {
+    "path": "books",
+    "value": "shared"
+  },
+  "description": "Both strategies on one shared-capital book."
+}
