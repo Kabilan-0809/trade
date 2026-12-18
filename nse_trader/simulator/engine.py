@@ -614,9 +614,13 @@ class Simulator:
             meta = self.st["positions_meta"][key]
             entry = _dt(meta["entry_time"])
             starts = self.starts.get(key, [])
-            held = [self.good[key][x] for x in starts[bisect.bisect_left(starts, entry):bisect.bisect_right(starts, s)]]
+            # only bars that traded: a zero-volume bar is never executable in steps 2-4, so its high / low can
+            # neither trigger a stop nor move one (audit C1); the whole post-entry history is filtered
+            held = [b for b in (self.good[key][x] for x in
+                                starts[bisect.bisect_left(starts, entry):bisect.bisect_right(starts, s)])
+                    if b.volume > 0]
             if not held or held[-1].start != s:
-                continue                      # no completed bar at s: nothing new is known
+                continue                      # no traded bar at s (missing or zero volume): nothing new is known
             mod = STRATEGY_MODULES[pos["strategy"]]
             dec = self.st["entries"][pos["intent_id"]]["signal"]
             new = mod.update_stop(side=pos["side"], entry_price=pos["entry_price"], current_stop=pos["stop"],

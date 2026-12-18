@@ -73,7 +73,7 @@ class SpecTests(unittest.TestCase):
 
 class LevelTests(unittest.TestCase):
     def test_previous_day_high_low(self):
-        lv = L.previous_session_levels(history() + today([FLAT]), at(TODAY, 9, 20))
+        lv = L.previous_session_levels(history() + today([FLAT]), at(TODAY, 9, 20), PRIOR_DAYS[-1])
         self.assertTrue(lv["available"])
         self.assertEqual((lv["PDH"], lv["PDL"], lv["day"]), (PDH, PDL, PRIOR_DAYS[-1].isoformat()))
 
@@ -82,16 +82,58 @@ class LevelTests(unittest.TestCase):
         last = [b for b in h if b.start.date() == PRIOR_DAYS[-1]]
         h = [b for b in h if b.start.date() != PRIOR_DAYS[-1]] + \
             [replace(b, high=b.high + 5) if i == 10 else b for i, b in enumerate(last)]
-        self.assertEqual(L.previous_session_levels(h, at(TODAY, 9, 20))["PDH"], PDH + 5)
+        self.assertEqual(L.previous_session_levels(h, at(TODAY, 9, 20), PRIOR_DAYS[-1])["PDH"], PDH + 5)
 
     def test_incomplete_previous_session_fails_closed(self):
         h = history()
         missing = [b for b in h if not (b.start.date() == PRIOR_DAYS[-1] and b.start.hour == 12 and b.start.minute == 0)]
-        self.assertFalse(L.previous_session_levels(missing, at(TODAY, 9, 20))["available"])
+        self.assertFalse(L.previous_session_levels(missing, at(TODAY, 9, 20), PRIOR_DAYS[-1])["available"])
         inc = [replace(b, complete=False) if b.start.date() == PRIOR_DAYS[-1] and b.start.hour == 15 and
                b.start.minute == 25 else b for b in h]
-        self.assertFalse(L.previous_session_levels(inc, at(TODAY, 9, 20))["available"])
-        self.assertFalse(L.previous_session_levels(today([FLAT]), at(TODAY, 9, 20))["available"])
+        self.assertFalse(L.previous_session_levels(inc, at(TODAY, 9, 20), PRIOR_DAYS[-1])["available"])
+        self.assertFalse(L.previous_session_levels(today([FLAT]), at(TODAY, 9, 20), PRIOR_DAYS[-1])["available"])
+
+    # ---- audit C2: the immediately preceding session, from the session context, never an older one
+    def test_c2_normal_case_uses_expected_previous_session(self):
+        d = ev(LONG_PDL_0920, T0925)                       # prev_ok(): day = PRIOR_DAYS[-1], present and complete
+        self.assertEqual(prev_ok()["day"], PRIOR_DAYS[-1])
+        self.assertTrue(d["signal"], d["rejections"])
+        self.assertEqual((d["levels"]["PDH"], d["levels"]["PDL"]), (PDH, PDL))
+        self.assertNotIn("previous_session", d["levels_unavailable"])
+
+    def test_c2_missing_previous_session_never_substitutes_older(self):
+        older = [replace(b, low=b.low - 0.5) if b.start.date() == PRIOR_DAYS[-2] and b.start.hour == 11
+                 and b.start.minute == 0 else b for b in history() if b.start.date() != PRIOR_DAYS[-1]]
+        lv = L.previous_session_levels(older + today([FLAT]), at(TODAY, 9, 20), PRIOR_DAYS[-1])
+        self.assertFalse(lv["available"])
+        self.assertNotIn("PDL", lv)
+        self.assertIn(f"latest session in the history is {PRIOR_DAYS[-2]}", lv["reason"])
+        d = ev([FLAT, (100.0, 100.05, 98.9, 100.0)], T0925, hist=older)   # would sweep the older PDL 99.2
+        self.assertFalse(d["signal"])
+        self.assertNotIn("PDL", d["levels"])
+        self.assertIn("not the immediately preceding session", d["levels_unavailable"]["previous_session"])
+
+    def test_c2_incomplete_previous_session_unavailable(self):
+        inc = [replace(b, complete=False) if b.start.date() == PRIOR_DAYS[-1] and b.start.hour == 13 and
+               b.start.minute == 5 else b for b in history()]
+        lv = L.previous_session_levels(inc, at(TODAY, 9, 20), PRIOR_DAYS[-1])
+        self.assertFalse(lv["available"])
+        self.assertIn("incomplete", lv["reason"])
+        self.assertFalse(ev(LONG_PDL_0920, T0925, hist=inc)["signal"])
+
+    def test_c2_expected_day_comes_from_context_not_bars(self):
+        bars = history() + today([FLAT])
+        # context names a day that is not the stock's latest session (e.g. a later session absent for this stock)
+        self.assertFalse(L.previous_session_levels(bars, at(TODAY, 9, 20), TODAY - timedelta(days=1))["available"])
+        # no context day, or today / a future day: fail closed (no future or same-day session substituted)
+        for bad in (None, TODAY, TODAY + timedelta(days=1), "not-a-date"):
+            self.assertFalse(L.previous_session_levels(bars, at(TODAY, 9, 20), bad)["available"], bad)
+        self.assertEqual(L.expected_previous_day({"day": "2026-11-27"}), PRIOR_DAYS[-1])
+        self.assertIsNone(L.expected_previous_day({"status": "missing"}))
+        no_day = {k: v for k, v in prev_ok().items() if k != "day"}
+        d = ev(LONG_PDL_0920, T0925, prev=no_day)
+        self.assertFalse(d["signal"])
+        self.assertIn("previous_session", d["levels_unavailable"])
 
     def test_opening_range_only_after_three_complete_bars(self):
         rows = [(100, 101, 99.5, 100), (100, 100.5, 98.8, 99), (99, 100.2, 99, 100), FLAT]

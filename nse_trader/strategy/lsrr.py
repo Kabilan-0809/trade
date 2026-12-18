@@ -1,7 +1,8 @@
 """Strategy LSRR: Level Sweep -> Reclaim Reversal (pure; spec lsrr@N). Research only, never a trading approval.
 
 Levels, known at decision time T and never revised:
-  PDH / PDL  high / low of the previous regular session's complete 5-minute bars (the full 09:15-15:25 grid);
+  PDH / PDL  high / low of the immediately preceding session's complete 5-minute bars (the full 09:15-15:25
+             grid); that session is prev["day"] from the session context, never inferred from the bars;
   ORH / ORL  high / low of today's 09:15, 09:20 and 09:25 bars, all complete; available only from T = 09:30.
 Zone half-width w = max(zone_atr_mult x ATR14(5m) at T, zone_min_ticks x tick).
 Long (support L in {PDL, ORL}), on the completed signal bar [T-5, T):
@@ -27,7 +28,7 @@ Tick size: a validated per-instrument value when supplied; otherwise the spec's 
 from __future__ import annotations
 
 import math
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from .. import indicators as IND
 from . import common as C
@@ -84,14 +85,35 @@ def _day_bars(bars_5m: list, day) -> list:
     return [b for b in bars_5m if b.start.astimezone(C.IST).date() == day]
 
 
-def previous_session_levels(bars_5m: list, t: datetime) -> dict:
-    """PDH / PDL from the latest earlier session in the bars. Fails closed unless that session has every
-    5-minute bar of the regular grid, all complete."""
+def expected_previous_day(prev: dict | None):
+    """The immediately preceding session from the session/previous-close context (`prev["day"]`, set from the
+    session calendar by the input builder, never from the stock's own bars), as a date; None if absent."""
+    d = (prev or {}).get("day")
+    if isinstance(d, str):
+        try:
+            return date.fromisoformat(d[:10])
+        except ValueError:
+            return None
+    if isinstance(d, datetime):
+        return d.astimezone(C.IST).date()
+    return d if isinstance(d, date) else None
+
+
+def previous_session_levels(bars_5m: list, t: datetime, expected_day) -> dict:
+    """PDH / PDL of the immediately preceding session `expected_day` (authoritative, from the session context).
+    Fails closed when it is unknown, when the stock's latest earlier session in the bars is not that day (an
+    older session is never substituted; audit C2), or unless that session has every 5-minute bar of the
+    regular grid, all complete."""
     today = t.astimezone(C.IST).date()
+    if not isinstance(expected_day, date) or isinstance(expected_day, datetime) or expected_day >= today:
+        return {"available": False, "reason": f"expected previous session unknown or not before today ({expected_day!r})"}
     days = sorted({b.start.astimezone(C.IST).date() for b in bars_5m if b.start.astimezone(C.IST).date() < today})
     if not days:
         return {"available": False, "reason": "no previous session in the history"}
     d = days[-1]
+    if d != expected_day:
+        return {"available": False, "reason": f"latest session in the history is {d}, not the immediately preceding "
+                                              f"session {expected_day} (no older session substituted)"}
     bars = _day_bars(bars_5m, d)
     starts = {b.start.astimezone(C.IST).strftime("%H:%M") for b in bars}
     if len(bars) != SESSION_GRID_BARS or len(starts) != SESSION_GRID_BARS or not all(b.complete for b in bars):
@@ -173,7 +195,7 @@ def evaluate(*, symbol: str, key: str, bars_5m: list, t: datetime, prev: dict, m
     if bar is None:
         out["rejections"].append(f"signal bar {t - C.DECISION_STEP:%H:%M} missing or incomplete (no fill-in)")
         return out
-    pd_, or_ = previous_session_levels(bars_5m, t), opening_range(bars_5m, t)
+    pd_, or_ = previous_session_levels(bars_5m, t, expected_previous_day(prev)), opening_range(bars_5m, t)
     levels = {}
     if pd_["available"]:
         levels.update({"PDH": pd_["PDH"], "PDL": pd_["PDL"]})
@@ -289,7 +311,7 @@ def earlier_complete_signal(*, symbol, key, bars_5m, t, prev, eligibility, spec,
             continue
         lv = None
         if level in ("PDH", "PDL"):
-            p = previous_session_levels(bars, tp)
+            p = previous_session_levels(bars, tp, expected_previous_day(prev))
             lv = p.get(level) if p["available"] else None
         else:
             o = opening_range(bars, tp)
@@ -353,11 +375,13 @@ def update_stop(*, side: str, entry_price: float, current_stop: float, target: f
                 decision: dict, spec: dict) -> float | None:
     """Optional stop-update hook (called by the simulator after each completed 1-minute bar s, with the
     position's completed bars from its entry bar through s). Returns a proposed stop that is strictly more
-    protective than the current one, or None. The simulator validates it and activates it from bar s+1."""
-    if not bars_1m:
+    protective than the current one, or None. The simulator validates it and activates it from bar s+1.
+    Only bars that traded count: a zero-volume bar never contributes its high / low (audit C1)."""
+    traded = [b for b in bars_1m if b.volume > 0]
+    if not traded:
         return None
     x, tick = spec["exits"], decision["exit_plan"]["tick"]
-    fav = max(b.high for b in bars_1m) if side == "long" else min(b.low for b in bars_1m)
+    fav = max(b.high for b in traded) if side == "long" else min(b.low for b in traded)
     new = trailing_stop(side=side, entry_price=entry_price, favourable=fav, target=target, tick=tick,
                         initial_stop_pct=x["initial_stop_pct"], trail_step_pct=x["trail_step_pct"])
     better = new > current_stop if side == "long" else new < current_stop

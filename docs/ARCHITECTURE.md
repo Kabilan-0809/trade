@@ -882,7 +882,8 @@ complete outputs (`tests/test_legacy_regression.py`).
 - **Optional stop-update interface.** A strategy module may declare `HAS_STOP_UPDATE` and
   `update_stop(side, entry_price, current_stop, target, bars_1m, decision, spec) -> float | None`.
   The simulator calls it after step 4 of every 1-minute bar s (sub-step 4b, `strategy_stop_update`)
-  with the position's completed bars up to s. It accepts a proposal only if it is finite, > 0,
+  with the position's completed, traded (volume > 0) bars up to s; a zero-volume bar never moves a stop
+  and a zero-volume bar at s causes no update (audit C1, 2026-12-18). It accepts a proposal only if it is finite, > 0,
   strictly more protective than the current stop and on the protective side of the target. The
   accepted stop is the position's stop from bar s+1, so the bar that produced it can never
   trigger it. Triggering, gaps, slippage, partial fills and the stop-first rule stay in the

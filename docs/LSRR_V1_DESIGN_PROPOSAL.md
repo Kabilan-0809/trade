@@ -319,3 +319,10 @@ The behaviour is as approved. These are interface and naming details only.
 8. **Trailing-stop cap.** With these parameters the target always trades through before the cap one tick short of it can bind. The cap remains as a guard.
 9. **Legacy regression.** The digest was built from two byte-identical capture runs on the untouched commit 0376b81. A third capture ran while source files were being edited and reported 1 error and 5 failures. It was refused by the capture's own fail-safe and wrote nothing. The most likely cause: the checkpoint-resume tests fingerprint the source files and refuse to resume when they change mid-run. This was not investigated further, because the comparison on the final code passes with no errors and identical outputs.
 10. **UI.** No UI change. The Backtesting Lab builds commands from `mom_`/`rev_` experiment ids, and LSRR has no results or experiments yet.
+
+## 9. Pre-backtest audit fixes C1 and C2 (2026-12-18)
+
+- **C1.** Zero-volume bars no longer contribute their high or low to the trailing-stop excursion, anywhere in the post-entry history. A zero-volume bar at s causes no stop update. Steps 2 and 4 already treated these bars as non-executable.
+- **C2.** PDH/PDL use only the immediately preceding session named by the session context (`prev["day"]`, from the session calendar in the input builder). If the stock's latest earlier session in the bars is a different day, the levels are unavailable; no older session is ever used instead. The 75-complete-bar requirement is unchanged.
+
+No parameter or rule changed. Audit items M1 (tick provenance), M2 (duplicate-level fallback) and M3 (meaning of relative volume) remain open decisions.

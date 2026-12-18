@@ -192,6 +192,75 @@ class TrailingInSimulatorTests(unittest.TestCase):
         self.assertEqual(st["book"]["positions"], {})
 
 
+class ZeroVolumeTrailingTests(unittest.TestCase):
+    """Audit C1: a zero-volume bar never contributes its high / low to the trailing-stop excursion."""
+
+    def ups(self, st):
+        return [(e["at"][11:16], e["stop_from"], e["stop_to"]) for e in events(st, "stop_updated")]
+
+    def test_long_zero_volume_high_does_not_tighten(self):
+        bars = setbar(flat(1000.0), "10:02", high=1006.0, volume=0)
+        st = lsim({A: bars}, [lsig(A, T10)]).run(until=t("10:05"))
+        self.assertEqual(self.ups(st), [])
+        self.assertEqual(events(st, "stop_update_rejected"), [])
+        self.assertEqual(st["book"]["positions"][A]["stop"], 995.15)          # the initial stop, unchanged
+
+    def test_short_zero_volume_low_does_not_tighten(self):
+        bars = setbar(flat(1000.0), "10:02", low=994.0, volume=0)
+        st = lsim({A: bars}, [lsig(A, T10, "short")]).run(until=t("10:05"))
+        self.assertEqual(self.ups(st), [])
+        p = fill_px(1000.0, "short")
+        self.assertEqual(st["book"]["positions"][A]["stop"], L.ceil_tick(p * 1.005, 0.05))
+
+    def test_zero_volume_current_bar_causes_no_update_then_valid_bar_updates(self):
+        p = fill_px(1000.0)
+        # 10:02 traded with high 1002.3 (+20 bp -> update at 10:02); 10:03 zero volume with a huge high: no update;
+        # 10:04 traded with high 1003.3 (+30 bp): updates from the traded excursion only, active from 10:05
+        bars = setbar(flat(1000.0), "10:02", high=1002.3)
+        bars = setbar(bars, "10:03", high=1015.0, volume=0)
+        bars = setbar(bars, "10:04", high=1003.3)
+        st = lsim({A: bars}, [lsig(A, T10)]).run(until=t("10:06"))
+        want1, want2 = trail(p, 1002.3), trail(p, 1003.3)
+        self.assertEqual(self.ups(st), [("10:02", 995.15, want1), ("10:04", want1, want2)])
+        self.assertEqual([e["reason"][-5:] for e in events(st, "stop_updated")], ["10:03", "10:05"])
+        self.assertNotIn("10:03", [e["at"][11:16] for e in events(st, "stop_updated", "stop_update_rejected")])
+
+    def test_earlier_valid_excursion_kept_across_zero_volume_bar(self):
+        p = fill_px(1000.0)
+        bars = setbar(flat(1000.0), "10:02", high=1004.3)                 # traded: +40 bp
+        bars = setbar(bars, "10:03", high=1000.05, low=999.5, volume=0)   # zero volume, no new information
+        bars = setbar(bars, "10:04", high=1001.0)                         # traded, below the 10:02 high
+        st = lsim({A: bars}, [lsig(A, T10)]).run(until=t("10:06"))
+        self.assertEqual(self.ups(st), [("10:02", 995.15, trail(p, 1004.3))])
+        self.assertEqual(st["book"]["positions"][A]["stop"], trail(p, 1004.3))   # the 10:02 excursion is not lost
+
+    def test_ordering_unchanged_with_zero_volume_bars(self):
+        p = fill_px(1000.0)
+        new = trail(p, 1006.0)
+        # updated at 10:02 (traded); a zero-volume 10:03 below the new stop neither exits nor moves it;
+        # the traded 10:04 trading through the stop exits at the stop (next-bar activation preserved)
+        bars = setbar(flat(1000.0), "10:02", high=1006.0, low=999.9)
+        bars = setbar(bars, "10:03", open=new + 0.5, high=new + 0.6, low=new - 3, close=new, volume=0)
+        bars = setbar(bars, "10:04", open=new + 0.5, high=new + 0.6, low=new - 0.5, close=new)
+        st = lsim({A: bars}, [lsig(A, T10)]).run(until=t("10:06"))
+        self.assertEqual(self.ups(st), [("10:02", 995.15, new)])
+        tr = st["book"]["closed"][0]
+        self.assertEqual((tr["exit_reason"], tr["exit_time"][11:16], tr["exit_raw_price"]), ("stop", "10:04", new))
+        # same bar: a traded bar through the target exits at the target before any stop update
+        st2 = lsim({A: setbar(flat(1000.0), "10:02", high=1021.0, low=999.9)}, [lsig(A, T10)]).run(until=t("10:05"))
+        self.assertEqual(self.ups(st2), [])
+        self.assertEqual(st2["book"]["closed"][0]["exit_reason"], "target")
+
+    def test_update_stop_ignores_zero_volume_bars_directly(self):
+        dec = {"exit_plan": {"tick": 0.05}}
+        mk = lambda hh, h, v: Candle(t(hh), 1000.0, h, 999.0, 1000.0, v, 0.0, 1, True)   # noqa: E731
+        self.assertIsNone(L.update_stop(side="long", entry_price=1000.0, current_stop=995.0, target=1020.0,
+                                        bars_1m=[mk("10:01", 1009.0, 0)], decision=dec, spec=SPEC))
+        self.assertEqual(L.update_stop(side="long", entry_price=1000.0, current_stop=995.0, target=1020.0,
+                                       bars_1m=[mk("10:01", 1009.0, 0), mk("10:02", 1002.0, 10)], decision=dec,
+                                       spec=SPEC), 997.0)
+
+
 class EndToEndStrategyTests(unittest.TestCase):
     def test_generated_signal_trails_in_simulator(self):
         one, s = [], t("09:15")
