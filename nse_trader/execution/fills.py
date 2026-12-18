@@ -63,6 +63,33 @@ def entry_fill(bars_1m: list, t: datetime, side: str, bps: float, cutoff: dateti
                                        "(missing bars are never filled)"}
 
 
+ENTRY_AFTER_WINDOW = (timedelta(minutes=1), timedelta(minutes=6))
+
+
+def entry_fill_after(bars_1m: list, t: datetime, side: str, bps: float, cutoff: datetime) -> dict:
+    """execution@3 (HISTORICAL CONVENTION, not verified live execution): the open of the first complete,
+    traded 1-minute bar starting STRICTLY AFTER decision time T, in [T+1, T+6) and before the entry cutoff.
+    The bar starting at T is never used. Choosing the first bar that traded (volume > 0) uses information
+    not available at that bar's open, so this convention says nothing about live executability."""
+    action = _action(side, True)
+    lo, hi = t + ENTRY_AFTER_WINDOW[0], t + ENTRY_AFTER_WINDOW[1]
+    for b in bars_1m:
+        if b.interval_minutes != 1:
+            raise ValueError("entry fills need 1-minute bars")
+        if not b.complete or b.start < lo:
+            continue
+        if b.start >= hi:
+            break
+        if b.start >= cutoff:
+            return {"filled": False, "reason": f"no 1-minute bar before the entry cutoff {cutoff:%H:%M}"}
+        return {"filled": True, "time": b.start, "raw_price": b.open, "price": adverse(b.open, action, bps),
+                "action": action, "slippage_bps": bps, "delay_minutes": int((b.start - t).total_seconds() // 60),
+                "basis": "first 1-minute open strictly after the decision time (execution@3 historical "
+                         "convention; not verified live execution)"}
+    return {"filled": False, "reason": f"no 1-minute bar in [{lo:%H:%M}, {hi:%H:%M}) "
+                                       "(missing bars are never filled)"}
+
+
 def exit_on_bar(bar, side: str, stop: float, target: float | None, bps: float, stop_extra_bps: float) -> dict:
     """Stop / target evaluation on one complete 1-minute bar."""
     if bar.interval_minutes != 1 or not bar.complete:

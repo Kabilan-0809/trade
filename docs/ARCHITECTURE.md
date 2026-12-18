@@ -868,6 +868,44 @@ Decisions (user, 2026-12-15):
 | D17 | Recovery. Explicit terminal recovery (`paper recover`) with integrity checks and reconciliation may restore protective management only. New entries stay blocked for the rest of that trading session, and entry permission is never restored automatically. Later sessions need a cleared `CRITICAL_FAULT` marker and a new mode approval. |
 | D18 | Monitoring independence. Three layers: the engine heartbeat with per-subsystem timestamps, an independent watchdog process, and an operating-system-level supervisor that checks both (mechanism open, Q20). Protection status is computed by readers from the heartbeats, and a stale watchdog or supervisor never leaves it PROTECTED. An independent alert path that does not depend on `runtime/` or primary storage exists for journal or storage failures (mechanisms open, Q21). A fault counts as recorded only after a verified durable write (fsync and read-back SHA); otherwise alerts state that it was not durably recorded. |
 
+**Numbering note (2026-12-18).** The user's LSRR v1 approval (3h) assigns `execution@3` to the
+historical "first open strictly after the decision" convention. The quote-based paper execution of
+D4 will therefore be a later version (expected `execution@4`); D4's decision itself is unchanged.
+
+## 3h. Additive extension for LSRR v1 (approved 2026-12-18, Option A; synthetic tests only)
+
+Design and the user's decisions 1-8 and corrections A-D: `docs/LSRR_V1_DESIGN_PROPOSAL.md`.
+The engine was not rewritten. Every change is additive and active only for a strategy that
+declares it. Momentum and VWAP-reversal runs resolve to the same specs and produce byte-identical
+complete outputs (`tests/test_legacy_regression.py`).
+
+- **Optional stop-update interface.** A strategy module may declare `HAS_STOP_UPDATE` and
+  `update_stop(side, entry_price, current_stop, target, bars_1m, decision, spec) -> float | None`.
+  The simulator calls it after step 4 of every 1-minute bar s (sub-step 4b, `strategy_stop_update`)
+  with the position's completed bars up to s. It accepts a proposal only if it is finite, > 0,
+  strictly more protective than the current stop and on the protective side of the target. The
+  accepted stop is the position's stop from bar s+1, so the bar that produced it can never
+  trigger it. Triggering, gaps, slippage, partial fills and the stop-first rule stay in the
+  existing steps 2 and 4 (`fills.exit_on_bar`); there is no second execution engine. Events:
+  `stop_updated`, `stop_update_rejected`. A continuation entry fill of a hook strategy re-plans
+  from the new average fill but never loosens the working stop.
+- **`execution@3`.** A new versioned execution spec; `execution@2` is unchanged. Entry is at the
+  open of the first complete traded 1-minute bar starting strictly after the decision time, in
+  [T+1, T+6) (`fills.entry_fill_after`). It is a historical convention, not verified live
+  execution, and every run carries that label. `spec.validate_execution` accepts this entry rule
+  only from version 3 and only with that disclaimer in the description.
+- **Isolated strategies.** `spec.ISOLATED_STRATEGIES = ("lsrr",)`. A strategy spec may name
+  `requires_execution`. `current_refs()` leaves isolated strategies out, so existing runs resolve
+  as before. `run_refs()` gives an isolated strategy its required execution spec and refuses
+  mixed runs; the backtester and the simulator refuse them too.
+- **Registration.** `signals.STRATEGY_MODULES` gains `lsrr`. `StrategySignals` takes an optional
+  `tick_by_key` (validated per-instrument tick sizes), passed only to modules declaring
+  `ACCEPTS_TICK`.
+- **Unchanged.** Shared risk limits, `book.open_risk`, the portfolio and risk managers, costs,
+  data, momentum and reversal logic, `simulator@2`'s event-order spec, `execution@2`, and the UI.
+  Open risk is overstated once a trailing stop passes break-even; this is accepted and documented
+  (decision 7).
+
 ## 4. Operating phases
 
 | phase | what runs | gate to next phase |

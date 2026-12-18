@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "kind": "strategy",
+  "id": "lsrr",
+  "version": 1,
+  "status": "research_baseline",
+  "description": "LSRR v1, Level Sweep -> Reclaim Reversal (research baseline; synthetic tests only, never backtested or traded). Levels: previous-session high/low (PDH/PDL) and the 09:15-09:30 opening range (ORH/ORL, from 09:30). Long: the completed 5-minute bar sweeps below support minus the zone half-width, closes back above support in the upper 30% of its range, previous bar closed above the zone boundary, relative volume >= 1.5, eligible. Short mirrored. Stop 0.5% / fixed target 2.0% from the average fill (slippage included); trailing stop +0.1% per +0.1% favourable excursion, active from the next 1-minute bar. Runs alone with execution@3.",
+  "sides": [
+    "long",
+    "short"
+  ],
+  "windows": [
+    "opening",
+    "mid_morning",
+    "afternoon",
+    "late"
+  ],
+  "requires_execution": "execution@3",
+  "indicators": {
+    "atr_period": 14,
+    "rvol_lookback_sessions": 10
+  },
+  "entry": {
+    "levels": {
+      "PDH": true,
+      "PDL": true,
+      "ORH": true,
+      "ORL": true
+    },
+    "zone_atr_mult": 0.1,
+    "zone_min_ticks": 2,
+    "min_close_location": 0.7,
+    "min_relative_volume": 1.5,
+    "earliest_decision_time": "09:20",
+    "approach_rule": "previous_completed_bar_close_beyond_zone_boundary",
+    "level_choice": "nearest_to_signal_close",
+    "duplicate_rule": "after_complete_qualifying_signal"
+  },
+  "exits": {
+    "initial_stop_pct": 0.5,
+    "target_pct": 2.0,
+    "trail_step_pct": 0.1,
+    "reference_price": "average_fill_price_including_slippage",
+    "rounding": "conservative_to_tick",
+    "activation": "next_1m_bar"
+  },
+  "tick_size": {
+    "source_preference": "validated_reference_then_assumption",
+    "assumed_value": 0.05,
+    "on_missing": "assume_labelled",
+    "note": "No validated point-in-time tick-size reference exists in this repository (data/reference is empty; the Upstox instrument master is current, not historical, and its tick unit is unverified). Until one is supplied every decision is labelled TICK SIZE ASSUMED 0.05; set on_missing to 'reject' (as a new version) to refuse decisions without validated data."
+  },
+  "ranking": [
+    "relative_volume",
+    "reclaim_depth_atr"
+  ]
+}

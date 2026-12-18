@@ -3,7 +3,9 @@ holds only data ending at or before T (the simulator builds the view; nothing la
 
 - StrategySignals runs the existing strategy modules (momentum.evaluate / reversal.evaluate) over
   the view: universe ranking at T (common.rank_universe), strategy decisions, then candidate
-  ranking (common.rank_candidates). No strategy logic lives here.
+  ranking (common.rank_candidates). No strategy logic lives here. LSRR (lsrr@1, additive) is
+  registered here too; only modules declaring ACCEPTS_TICK receive the optional per-instrument tick
+  record (tick_by_key), so the momentum / reversal calls are unchanged.
 - ScriptedSignals replays pre-built decision records at their decision time (synthetic scenario
   tests only). The simulator applies the same gates, risk checks and fills to both.
 """
@@ -14,10 +16,11 @@ from dataclasses import dataclass
 from datetime import date, datetime
 
 from ..strategy import common as C
+from ..strategy import lsrr as LSRR
 from ..strategy import momentum as MOM
 from ..strategy import reversal as REV
 
-STRATEGY_MODULES = {MOM.STRATEGY_ID: MOM, REV.STRATEGY_ID: REV}
+STRATEGY_MODULES = {MOM.STRATEGY_ID: MOM, REV.STRATEGY_ID: REV, LSRR.STRATEGY_ID: LSRR}
 
 
 @dataclass(frozen=True)
@@ -33,14 +36,17 @@ class View:
 
 class StrategySignals:
     def __init__(self, *, strategies: dict[str, dict], common: dict, mode: str, prev_by_key: dict,
-                 eligibility_by_key: dict, circuit_scenario: str | None):
-        """strategies: {strategy_id: spec}. mode: the strategy mode ('historical' or 'paper')."""
+                 eligibility_by_key: dict, circuit_scenario: str | None, tick_by_key: dict | None = None):
+        """strategies: {strategy_id: spec}. mode: the strategy mode ('historical' or 'paper').
+        tick_by_key (optional): {key: {"value", "source"}} validated per-instrument tick sizes, passed only to
+        strategy modules that declare ACCEPTS_TICK; a missing key means no validated value."""
         for sid in strategies:
             if sid not in STRATEGY_MODULES:
                 raise ValueError(f"unknown strategy {sid}")
         C.check_mode(mode)
         self.strategies, self.common, self.mode = strategies, common, mode
         self.prev, self.el, self.circuit = prev_by_key, eligibility_by_key, circuit_scenario
+        self.tick = dict(tick_by_key or {})
 
     def decide(self, view: View) -> list[dict]:
         rows = []
@@ -53,6 +59,7 @@ class StrategySignals:
         out = []
         for sid in sorted(self.strategies):
             spec, mod = self.strategies[sid], STRATEGY_MODULES[sid]
+            takes_tick = getattr(mod, "ACCEPTS_TICK", False)
             decided = []
             for key in sorted(view.bars_5m):
                 if key not in self.prev or key not in self.el:
@@ -63,7 +70,8 @@ class StrategySignals:
                 decided.append(mod.evaluate(symbol=view.symbols.get(key, key), key=key, bars_5m=view.bars_5m[key],
                                             t=view.t, prev=self.prev[key], membership=membership,
                                             eligibility=self.el[key], spec=spec, common=self.common, mode=self.mode,
-                                            circuit_scenario=self.circuit))
+                                            circuit_scenario=self.circuit,
+                                            **({"tick": self.tick.get(key)} if takes_tick else {})))
             acc = [d for d in decided if d.get("signal")]
             ranked = {d["key"]: d for d in C.rank_candidates(acc, spec["ranking"])} if acc else {}
             out += [ranked.get(d["key"], d) if d.get("signal") else d for d in decided]

@@ -24,7 +24,12 @@ from pathlib import Path
 
 SPEC_FORMAT = 1
 LOCK_FILE = "baselines.lock.json"
-STRATEGY_IDS = ("momentum_continuation", "vwap_reversal")
+STRATEGY_IDS = ("momentum_continuation", "vwap_reversal", "lsrr")
+# Strategies that run alone with their own execution spec (spec field requires_execution). They are excluded
+# from current_refs() unless asked for, so runs of the other strategies resolve exactly as before.
+ISOLATED_STRATEGIES = ("lsrr",)
+ENTRY_FILLS = {"next_1m_open": 1, "next_1m_open_after_decision": 3}   # entry rule -> first execution version
+LSRR_LEVELS = ("PDH", "PDL", "ORH", "ORL")
 SIDES = ("long", "short")
 SESSION_OPEN, SESSION_CLOSE = "09:15", "15:30"
 CLOSING_WINDOW_START = "15:15"           # flagged closing-auction-like bars (Stage 1.5)
@@ -33,6 +38,7 @@ PREV_CLOSE_BASES = ("upstox_daily_close",)
 RANKING_KEYS = {
     "momentum_continuation": ("abs_change_pct", "relative_volume", "ema_separation_atr"),
     "vwap_reversal": ("vwap_extension_atr", "relative_volume", "confirmation_strength_atr"),
+    "lsrr": ("relative_volume", "reclaim_depth_atr"),
 }
 FILE_RE = re.compile(r"^(?P<id>[a-z_]+)\.v(?P<v>\d+)\.json$")
 EXPERIMENT_PURPOSES = ("sensitivity", "variant", "portfolio")
@@ -215,6 +221,8 @@ def validate_strategy(doc: dict, windows: set[str] | None = None) -> dict:
     if sid not in STRATEGY_IDS:
         raise SpecError(f"strategy id {sid!r} not one of {STRATEGY_IDS}")
     _header(doc, "strategy", sid)
+    if sid == "lsrr":
+        return _validate_lsrr(doc, windows)
     _keys(sid, doc, HEADER | {"sides", "windows", "indicators", "entry", "exits", "ranking"})
     _sides_windows(sid, doc, windows)
     ind = doc["indicators"]
@@ -285,6 +293,69 @@ def validate_strategy(doc: dict, windows: set[str] | None = None) -> dict:
     return doc
 
 
+def _whole_bp(name: str, v, lo, hi):
+    _num(name, v, lo, hi, lo_open=True)
+    if abs(v * 100 - round(v * 100)) > 1e-9:
+        raise SpecError(f"{name}: whole basis points only (e.g. 0.1 = 10 bp)")
+
+
+def _validate_lsrr(doc: dict, windows: set[str] | None) -> dict:
+    """LSRR v1: only ATR(14), relative volume and VWAP (context) may be configured; no other indicator."""
+    sid = "lsrr"
+    _keys(sid, doc, HEADER | {"sides", "windows", "indicators", "entry", "exits", "ranking", "tick_size",
+                              "requires_execution"})
+    _sides_windows(sid, doc, windows)
+    if doc["requires_execution"] != "execution@3":
+        raise SpecError("lsrr.requires_execution: only 'execution@3' (entry strictly after the decision time)")
+    ind = doc["indicators"]
+    _keys(f"{sid}.indicators", ind, {"atr_period", "rvol_lookback_sessions"})
+    _num("lsrr.indicators.atr_period", ind["atr_period"], 2, 50, integer=True)
+    _num("lsrr.indicators.rvol_lookback_sessions", ind["rvol_lookback_sessions"], 1, 60, integer=True)
+    e = doc["entry"]
+    _keys(f"{sid}.entry", e, {"levels", "zone_atr_mult", "zone_min_ticks", "min_close_location",
+                              "min_relative_volume", "earliest_decision_time", "approach_rule", "level_choice",
+                              "duplicate_rule"})
+    _keys(f"{sid}.entry.levels", e["levels"], set(LSRR_LEVELS))
+    for k in LSRR_LEVELS:
+        _bool(f"lsrr.entry.levels.{k}", e["levels"][k])
+    if not any(e["levels"].values()):
+        raise SpecError("lsrr.entry.levels: at least one level")
+    _num("lsrr.entry.zone_atr_mult", e["zone_atr_mult"], 0, 2)
+    _num("lsrr.entry.zone_min_ticks", e["zone_min_ticks"], 1, 20, integer=True)
+    _num("lsrr.entry.min_close_location", e["min_close_location"], 0, 1)
+    _num("lsrr.entry.min_relative_volume", e["min_relative_volume"], 0, lo_open=True)
+    ed = _hhmm("earliest_decision_time", e["earliest_decision_time"])
+    if ed % 5 or not (_hhmm("o", "09:20") <= ed <= _hhmm("c", "14:25")):
+        raise SpecError("lsrr.entry.earliest_decision_time: on the 5-minute grid, 09:20-14:25")
+    fixed = {"approach_rule": "previous_completed_bar_close_beyond_zone_boundary",
+             "level_choice": "nearest_to_signal_close", "duplicate_rule": "after_complete_qualifying_signal"}
+    for k, v in fixed.items():
+        if e[k] != v:
+            raise SpecError(f"lsrr.entry.{k}: only {v!r} is implemented")
+    x = doc["exits"]
+    _keys(f"{sid}.exits", x, {"initial_stop_pct", "target_pct", "trail_step_pct", "reference_price",
+                              "rounding", "activation"})
+    _whole_bp("lsrr.exits.initial_stop_pct", x["initial_stop_pct"], 0, 5)
+    _whole_bp("lsrr.exits.target_pct", x["target_pct"], 0, 20)
+    _whole_bp("lsrr.exits.trail_step_pct", x["trail_step_pct"], 0, 5)
+    if x["target_pct"] <= x["initial_stop_pct"] or x["trail_step_pct"] > x["initial_stop_pct"]:
+        raise SpecError("lsrr.exits: target_pct > initial_stop_pct >= trail_step_pct")
+    fixed = {"reference_price": "average_fill_price_including_slippage", "rounding": "conservative_to_tick",
+             "activation": "next_1m_bar"}
+    for k, v in fixed.items():
+        if x[k] != v:
+            raise SpecError(f"lsrr.exits.{k}: only {v!r} is implemented")
+    ts = doc["tick_size"]
+    _keys(f"{sid}.tick_size", ts, {"source_preference", "assumed_value", "on_missing", "note"})
+    if ts["source_preference"] != "validated_reference_then_assumption":
+        raise SpecError("lsrr.tick_size.source_preference: only 'validated_reference_then_assumption'")
+    _num("lsrr.tick_size.assumed_value", ts["assumed_value"], 0, 1, lo_open=True)
+    if ts["on_missing"] not in ("assume_labelled", "reject"):
+        raise SpecError("lsrr.tick_size.on_missing: 'assume_labelled' or 'reject'")
+    _ranking(sid, doc["ranking"])
+    return doc
+
+
 def validate_portfolio(doc: dict) -> dict:
     _header(doc, "portfolio", "portfolio")
     _keys("portfolio", doc, HEADER | {"initial_capital", "books", "limits", "sizing"}
@@ -333,7 +404,14 @@ def validate_execution(doc: dict) -> dict:
                                       "default_scenario"}
           | ({"report_scenarios", "slippage_verified", "cost_schedule", "cost_sensitivity_multipliers"}
              if v2 else {"costs"}))
-    fixed = {"entry_fill": "next_1m_open", "stop_fill": "stop_or_worse_open_on_gap",
+    if doc.get("entry_fill") not in ENTRY_FILLS or doc["version"] < ENTRY_FILLS[doc["entry_fill"]]:
+        raise SpecError(f"execution.entry_fill: {doc.get('entry_fill')!r} is not implemented for version "
+                        f"{doc['version']} ({ENTRY_FILLS})")
+    if doc["entry_fill"] == "next_1m_open_after_decision" and \
+            "not verified live execution" not in str(doc.get("description", "")).lower():
+        raise SpecError("execution: the after-decision entry is a historical convention; the description must "
+                        "state that it is not verified live execution")
+    fixed = {"stop_fill": "stop_or_worse_open_on_gap",
              "target_fill": "limit_on_trade_through", "same_bar_policy": "stop_first",
              "missing_bar_policy": "no_fill"}
     for k, v in fixed.items():
@@ -555,8 +633,10 @@ def load_lock(folder: Path) -> dict:
     return lock["baselines"]
 
 
-def current_refs(folder: Path, baselines: dict[str, dict] | None = None) -> dict[str, str]:
-    """{'id': 'id@version'} the lock names as current (the version new runs use)."""
+def current_refs(folder: Path, baselines: dict[str, dict] | None = None, *,
+                 include_isolated: bool = False) -> dict[str, str]:
+    """{'id': 'id@version'} the lock names as current (the version new runs use). Isolated strategies
+    (ISOLATED_STRATEGIES) are left out unless include_isolated, so existing runs resolve exactly as before."""
     lock = _read(folder / LOCK_FILE)
     cur = lock.get("current")
     if not isinstance(cur, dict) or not cur:
@@ -570,7 +650,28 @@ def current_refs(folder: Path, baselines: dict[str, dict] | None = None) -> dict
         if ref not in lock["baselines"] or (baselines is not None and ref not in baselines):
             raise SpecError(f"{LOCK_FILE}: current {ref} is not a locked baseline")
         out[ident] = ref
+    if not include_isolated:
+        for ident in ISOLATED_STRATEGIES:
+            out.pop(ident, None)
     return out
+
+
+def run_refs(folder: Path, baselines: dict[str, dict], strategies: list[str]) -> dict[str, str]:
+    """The refs a run of `strategies` uses. An isolated strategy runs alone with the execution spec it names
+    (requires_execution); mixing it with any other strategy is refused."""
+    refs = current_refs(folder, baselines, include_isolated=True)
+    iso = [s for s in strategies if s in ISOLATED_STRATEGIES]
+    if not iso:
+        for ident in ISOLATED_STRATEGIES:
+            refs.pop(ident, None)
+        return refs
+    if len(strategies) != 1:
+        raise SpecError(f"mixed execution run refused: {iso[0]} runs alone (strategies {list(strategies)})")
+    need = baselines[refs[iso[0]]]["doc"]["requires_execution"]
+    if need not in baselines:
+        raise SpecError(f"{iso[0]} requires {need}, which is not a locked baseline")
+    refs["execution"] = need
+    return refs
 
 
 def load_baselines(folder: Path) -> dict[str, dict]:

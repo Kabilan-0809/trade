@@ -11,10 +11,17 @@ Event order for every 1-minute bar start s (09:15 .. 15:29), keys in sorted orde
     new entries for the rest of the session. A missing, invalid or zero-volume bar is never filled.
  2. opening_gaps_and_pending_exits: pending exits fill at the open of s (market, adverse slippage);
     a position whose bar opens beyond its stop (stop_gap) or target is exited by fills.exit_on_bar.
- 3. scheduled_entries_at_open: entry orders decided at T fill at the open of s (T <= s < T+5,
-    before the entry cutoff) after risk revalidation (risk.evaluate_entry; later fills of a partial
+ 3. scheduled_entries_at_open: entry orders decided at T fill at the open of s (execution@2:
+    T <= s < T+5; execution@3, LSRR only: T+1 <= s < T+6, a historical convention that is not verified
+    live execution; both before the entry cutoff) after risk revalidation (risk.evaluate_entry; later fills of a partial
     order: risk.evaluate_continuation).
  4. intrabar_stop_target: fills.exit_on_bar on the bar (stop first when both are touched).
+    4b. strategy_stop_update (only strategies whose module declares HAS_STOP_UPDATE, i.e. lsrr@1;
+    additive, never called for momentum / reversal): after the bar s completed, the strategy may
+    propose a stop from the position's completed 1-minute bars. The simulator accepts it only if it is
+    finite, > 0, strictly more protective than the current stop and on the protective side of the
+    target; it becomes the position's stop from bar s+1 (steps 2 and 4 of the next minute), so the
+    bar that produced it can never trigger it. All triggering and fills stay in steps 2 and 4.
 Then, if b = s + 1 minute is a decision time (the 5-minute bar [b-5, b) has just completed):
  5. completed_5m_signals: the source decides at b over a view holding only bars ending <= b.
  6. schedule_entries_next_open: accepted signals pass the simulator gates and risk.allocate; the
@@ -55,6 +62,9 @@ from ..strategy import common as C
 from .signals import STRATEGY_MODULES, View
 
 SIMULATOR_VERSION = "2.0.0"
+ENTRY_AFTER_DECISION = "next_1m_open_after_decision"      # execution@3 (additive; execution@2 unchanged)
+EXEC3_LABEL = ("HISTORICAL ENTRY CONVENTION (execution@3): first 1-minute open strictly after the decision time; "
+               "NOT verified live execution (whether a bar traded is unknown at its open)")
 SIM_FORMAT = 2
 SIM_SPEC_MIN_VERSION = 2
 # run mode -> (book mode, strategy mode, data label)
@@ -180,6 +190,15 @@ class Simulator:
         self.liq_fallback = self.cfg["liquidity_scenarios"][self.liq]
         self.ex_ref, self.ex_sha = refs["execution"], baselines[refs["execution"]]["sha256"]
         self.specs = {s: baselines[refs[s]]["doc"] for s in strategies}
+        self.after = self.ex["entry_fill"] == ENTRY_AFTER_DECISION
+        needs = {s: self.specs[s].get("requires_execution") for s in strategies}
+        if any(needs.values()) or self.after:
+            if len(strategies) != 1 or not all(needs.values()):
+                raise SimulatorError(f"mixed execution run refused: {sorted(strategies)} with {refs['execution']} "
+                                     "(a strategy that requires its own execution spec runs alone)")
+            if refs["execution"] != needs[strategies[0]]:
+                raise SimulatorError(f"{strategies[0]} requires {needs[strategies[0]]}, run uses {refs['execution']}")
+        self.stop_hooks = {s for s in strategies if getattr(STRATEGY_MODULES[s], "HAS_STOP_UPDATE", False)}
         self.book_mode, self.strategy_mode, self.label = RUN_MODES[mode]
         self.bps, self.stop_extra = F.scenario_bps(self.ex, slippage_scenario)
         self.cutoff = datetime.combine(data.day, C.hhmm(self.common["entry_cutoff"]), IST)
@@ -215,6 +234,8 @@ class Simulator:
                                       "(LIQUIDITY ASSUMED, reported separately, not verified)")
         if mode == "synthetic":
             metadata["labels"].insert(0, "SYNTHETIC: invented data; not market data, not results")
+        if self.after:
+            metadata["labels"].append(EXEC3_LABEL)
         if state is None:
             book = B.new_book(book_id=run_id, mode=self.book_mode, strategies=strategies,
                               initial_capital=self.capital, metadata=metadata,
@@ -317,6 +338,8 @@ class Simulator:
         exited = self._step2_gaps(s)
         self._step3_entries(s, kill)
         self._step4_intrabar(s, exited)
+        if self.stop_hooks:
+            self._step4b_stop_updates(s)
         b = s + ONE
         if C.is_decision_time(b):
             self._expire_entries(b)
@@ -470,7 +493,7 @@ class Simulator:
                         key=lambda o: (o["decision_time"], o["alloc_seq"]))
         for o in orders:
             T, key, step = _dt(o["decision_time"]), o["key"], "scheduled_entries_at_open"
-            if s < T:
+            if s < T or (self.after and s <= T):
                 continue
             if s >= _dt(o["window_end"]) or s >= self.cutoff:
                 self._expire(o, s, "entry window or cutoff passed")
@@ -516,7 +539,7 @@ class Simulator:
                 self._reject(o, s, "; ".join(d["reasons"]) or "risk rejected", risk=d)
                 continue
             q = min(o["remaining_qty"], d["qty"])
-            fill = F.entry_fill([bar], T, o["side"], self.bps, self.cutoff)
+            fill = (F.entry_fill_after if self.after else F.entry_fill)([bar], T, o["side"], self.bps, self.cutoff)
             if not fill["filled"]:
                 self._expire(o, s, fill["reason"])
                 continue
@@ -529,6 +552,8 @@ class Simulator:
                 pos = self.book["positions"][key]
                 avg = (pos["entry_price"] * pos["qty"] + fill["price"] * q) / (pos["qty"] + q)
                 plan = self._plan(sig, avg)
+                if o["strategy"] in self.stop_hooks and plan["accepted"]:
+                    plan = self._never_loosen(pos, plan)
             ch = CO.order_charges(fill["action"], q, fill["price"], self.data.day, self.ex, self.ex_ref, self.ex_sha)
             if o["filled_qty"] == 0:
                 B.open_position(self.book, intent_id=o["intent_id"], key=key, symbol=o["symbol"], side=o["side"],
@@ -568,6 +593,51 @@ class Simulator:
             e = F.exit_on_bar(bar, pos["side"], pos["stop"], pos["target"], self.bps, self.stop_extra)
             if e["exit"]:
                 self._execute_exit(key, s, e, e["reason"], "intrabar_stop_target", None)
+
+    @staticmethod
+    def _never_loosen(pos: dict, plan: dict) -> dict:
+        """Stop-update strategies: a continuation fill re-plans from the new average price but never loosens the
+        working stop; if the re-planned target would no longer lie beyond that stop, the target is kept."""
+        long = pos["side"] == "long"
+        stop = max(plan["stop"], pos["stop"]) if long else min(plan["stop"], pos["stop"])
+        target = plan["target"]
+        if target is None or (target <= stop if long else target >= stop):
+            target = pos["target"]
+        return dict(plan, stop=stop, target=target)
+
+    def _step4b_stop_updates(self, s: datetime) -> None:
+        step = "strategy_stop_update"
+        for key in sorted(self.book["positions"]):
+            pos = self.book["positions"][key]
+            if pos["strategy"] not in self.stop_hooks or key in self.st["exits"]:
+                continue
+            meta = self.st["positions_meta"][key]
+            entry = _dt(meta["entry_time"])
+            starts = self.starts.get(key, [])
+            held = [self.good[key][x] for x in starts[bisect.bisect_left(starts, entry):bisect.bisect_right(starts, s)]]
+            if not held or held[-1].start != s:
+                continue                      # no completed bar at s: nothing new is known
+            mod = STRATEGY_MODULES[pos["strategy"]]
+            dec = self.st["entries"][pos["intent_id"]]["signal"]
+            new = mod.update_stop(side=pos["side"], entry_price=pos["entry_price"], current_stop=pos["stop"],
+                                  target=pos["target"], bars_1m=held, decision=dec, spec=self.specs[pos["strategy"]])
+            if new is None:
+                continue
+            long, cur, tgt = pos["side"] == "long", pos["stop"], pos["target"]
+            ok = isinstance(new, (int, float)) and not isinstance(new, bool) and new == new and \
+                new not in (float("inf"), float("-inf")) and new > 0 and \
+                (new > cur if long else new < cur) and (tgt is None or (new < tgt if long else new > tgt))
+            if not ok:
+                self._ev(s, "stop_update_rejected", step, key, strategy=pos["strategy"], signal_ref=pos["intent_id"],
+                         position_state=self._pos_state(key), reason=f"proposed stop {new!r} refused (must be finite, "
+                         f"> 0, more protective than {cur} and on the protective side of the target {tgt})")
+                continue
+            pos["stop"] = float(new)
+            meta.setdefault("stop_updates", []).append({"at": (s + ONE).isoformat(timespec="minutes"),
+                                                        "from": cur, "to": float(new)})
+            self._ev(s, "stop_updated", step, key, strategy=pos["strategy"], signal_ref=pos["intent_id"],
+                     price=float(new), position_state=self._pos_state(key), stop_from=cur, stop_to=float(new),
+                     reason=f"bar {s:%H:%M} completed; new stop active from the bar starting {s + ONE:%H:%M}")
 
     def _view(self, b: datetime) -> View:
         b5, b1 = {}, {}
@@ -640,7 +710,8 @@ class Simulator:
             d = c["_decision"]
             o = {"intent_id": c["intent_id"], "strategy": c["strategy"], "key": c["key"], "symbol": c["symbol"],
                  "side": c["side"], "decision_time": b.isoformat(timespec="minutes"),
-                 "window_end": (b + timedelta(minutes=self.cfg["entry_window_minutes"])).isoformat(timespec="minutes"),
+                 "window_end": (b + (F.ENTRY_AFTER_WINDOW[1] if self.after else
+                                     timedelta(minutes=self.cfg["entry_window_minutes"]))).isoformat(timespec="minutes"),
                  "alloc_seq": alloc["order"].index(c["intent_id"]), "rank": c["rank"],
                  "signal_price": d["signal_bar_close"], "requested_qty": dec["qty"], "filled_qty": 0,
                  "remaining_qty": dec["qty"], "unfilled_qty": 0, "state": "pending" if dec["accepted"] else "rejected",
@@ -653,7 +724,9 @@ class Simulator:
                      remaining_qty=dec["qty"] if dec["accepted"] else 0,
                      risk_decision=("accepted" if dec["accepted"] else "rejected") + f" ({dec['binding']})",
                      reason="; ".join(dec["reasons"]) if dec["reasons"] else
-                     f"market order for the 1-minute open at {b:%H:%M} (window to {o['window_end'][11:16]})",
+                     (f"market order for the first 1-minute open after {b:%H:%M} (window to {o['window_end'][11:16]}; "
+                      "execution@3 historical convention)" if self.after else
+                      f"market order for the 1-minute open at {b:%H:%M} (window to {o['window_end'][11:16]})"),
                      signal_price=o["signal_price"])
 
     def _step7_time_exits(self, b: datetime, view: View) -> None:

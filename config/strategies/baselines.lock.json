@@ -14,7 +14,9 @@
     "vwap_reversal@2": "f4198581f62fc8abfaa0dbe0e1e3f2898a33ce3d10f5f54233ef3950d5a1634e",
     "common@3": "54419438f902fecbdaef52a088ea956f2ef7e0358ee1968411c7f2923b51313d",
     "simulator@1": "c8bac0cbc996aa06e49966039e3ffa0e492e4d506e92ff336810b31ad697a5c9",
-    "simulator@2": "1aa4ef15e510ce7495c0d51adecd83d4e2f878f1222e45b92d2d65c0db0ce5ac"
+    "simulator@2": "1aa4ef15e510ce7495c0d51adecd83d4e2f878f1222e45b92d2d65c0db0ce5ac",
+    "execution@3": "629d704e6efd03531afc006eab0a510abc66d74625493c790c9ec8d5a103a760",
+    "lsrr@1": "a9c47358b2bddeb98bc4cb1ebbf97dfd39f466c5c2a16f4df1a08b76b9d805b0"
   },
   "current": {
     "common": 3,
@@ -22,6 +24,7 @@
     "vwap_reversal": 2,
     "portfolio": 2,
     "execution": 2,
-    "simulator": 2
+    "simulator": 2,
+    "lsrr": 1
   }
 }

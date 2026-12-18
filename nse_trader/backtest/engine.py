@@ -64,7 +64,7 @@ RUN_MODES = ("synthetic", "historical", "paper")
 SIGNAL_SOURCES = ("strategy", "scripted")
 CODE_MODULES = ("backtest/engine.py", "backtest/data.py", "backtest/metrics.py", "simulator/engine.py",
                 "simulator/signals.py", "strategy/common.py", "strategy/momentum.py", "strategy/reversal.py",
-                "strategy/spec.py", "portfolio/book.py", "portfolio/risk.py", "execution/fills.py",
+                "strategy/lsrr.py", "strategy/spec.py", "portfolio/book.py", "portfolio/risk.py", "execution/fills.py",
                 "execution/costs.py", "indicators.py", "marketdata/datasets.py")
 
 
@@ -132,7 +132,10 @@ def resolve(cfg: BacktestConfig, folder: Path) -> dict:
     if not E.RUN_ID_RE.match(cfg.run_id):
         raise BacktestError(f"run id {cfg.run_id!r}: lowercase letters, digits, _ and - only")
     base = S.load_baselines(folder)
-    refs = S.current_refs(folder, base)
+    try:     # an isolated strategy (lsrr) runs alone with the execution spec it requires; mixed runs refused
+        refs = S.run_refs(folder, base, list(cfg.strategies))
+    except S.SpecError as e:
+        raise BacktestError(str(e)) from None
     exps = S.load_experiments(folder, base) if cfg.experiments else {}
     aug = dict(base)
     applied = []
