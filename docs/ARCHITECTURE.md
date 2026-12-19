@@ -906,6 +906,14 @@ complete outputs (`tests/test_legacy_regression.py`).
   data, momentum and reversal logic, `simulator@2`'s event-order spec, `execution@2`, and the UI.
   Open risk is overstated once a trailing stop passes break-even; this is accepted and documented
   (decision 7).
+- **LSRR v2 (2026-12-19, audit items M1-M3, approved by the user).** The rule changes are a new
+  locked baseline `lsrr@2`, because locked baselines are immutable; `lsrr@1` stays loadable with its
+  original behaviour, and `current` names `lsrr@2`. v2 gates on `spec.version >= 2` inside
+  `strategy/lsrr.py` only: signal-candle same-slot RVOL as the entry filter (cumulative RVOL as a
+  diagnostic), per-level duplicates with fallback to the nearest qualifying non-duplicate level.
+  Strict tick-size provenance (M1) applies to both versions: a reference needs verified, a
+  recognised point-in-time source, units INR, an applicable effective date and a sane value, else
+  the labelled assumption. No simulator, risk, cost, execution or other-strategy change.
 
 ## 4. Operating phases
 

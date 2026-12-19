@@ -38,7 +38,7 @@ PREV_CLOSE_BASES = ("upstox_daily_close",)
 RANKING_KEYS = {
     "momentum_continuation": ("abs_change_pct", "relative_volume", "ema_separation_atr"),
     "vwap_reversal": ("vwap_extension_atr", "relative_volume", "confirmation_strength_atr"),
-    "lsrr": ("relative_volume", "reclaim_depth_atr"),
+    "lsrr": ("relative_volume", "signal_candle_rvol", "reclaim_depth_atr"),
 }
 FILE_RE = re.compile(r"^(?P<id>[a-z_]+)\.v(?P<v>\d+)\.json$")
 EXPERIMENT_PURPOSES = ("sensitivity", "variant", "portfolio")
@@ -300,15 +300,20 @@ def _whole_bp(name: str, v, lo, hi):
 
 
 def _validate_lsrr(doc: dict, windows: set[str] | None) -> dict:
-    """LSRR v1: only ATR(14), relative volume and VWAP (context) may be configured; no other indicator."""
+    """LSRR: only ATR(14), relative volume and VWAP (context) may be configured; no other indicator.
+    v2 (audit M1-M3): signal-candle same-slot RVOL, per-level duplicates with fallback to the nearest
+    qualifying non-duplicate level, strict tick-size provenance. v1 stays loadable unchanged."""
     sid = "lsrr"
+    v2 = doc.get("version", 0) >= 2
     _keys(sid, doc, HEADER | {"sides", "windows", "indicators", "entry", "exits", "ranking", "tick_size",
                               "requires_execution"})
     _sides_windows(sid, doc, windows)
     if doc["requires_execution"] != "execution@3":
         raise SpecError("lsrr.requires_execution: only 'execution@3' (entry strictly after the decision time)")
     ind = doc["indicators"]
-    _keys(f"{sid}.indicators", ind, {"atr_period", "rvol_lookback_sessions"})
+    _keys(f"{sid}.indicators", ind, {"atr_period", "rvol_lookback_sessions"} | ({"rvol_definition"} if v2 else set()))
+    if v2 and ind["rvol_definition"] != "signal_candle_same_slot":
+        raise SpecError("lsrr.indicators.rvol_definition: only 'signal_candle_same_slot' is implemented")
     _num("lsrr.indicators.atr_period", ind["atr_period"], 2, 50, integer=True)
     _num("lsrr.indicators.rvol_lookback_sessions", ind["rvol_lookback_sessions"], 1, 60, integer=True)
     e = doc["entry"]
@@ -328,7 +333,9 @@ def _validate_lsrr(doc: dict, windows: set[str] | None) -> dict:
     if ed % 5 or not (_hhmm("o", "09:20") <= ed <= _hhmm("c", "14:25")):
         raise SpecError("lsrr.entry.earliest_decision_time: on the 5-minute grid, 09:20-14:25")
     fixed = {"approach_rule": "previous_completed_bar_close_beyond_zone_boundary",
-             "level_choice": "nearest_to_signal_close", "duplicate_rule": "after_complete_qualifying_signal"}
+             "level_choice": "nearest_qualifying_non_duplicate" if v2 else "nearest_to_signal_close",
+             "duplicate_rule": ("per_level_after_complete_qualifying_signal" if v2
+                                else "after_complete_qualifying_signal")}
     for k, v in fixed.items():
         if e[k] != v:
             raise SpecError(f"lsrr.entry.{k}: only {v!r} is implemented")
@@ -347,12 +354,16 @@ def _validate_lsrr(doc: dict, windows: set[str] | None) -> dict:
             raise SpecError(f"lsrr.exits.{k}: only {v!r} is implemented")
     ts = doc["tick_size"]
     _keys(f"{sid}.tick_size", ts, {"source_preference", "assumed_value", "on_missing", "note"})
-    if ts["source_preference"] != "validated_reference_then_assumption":
-        raise SpecError("lsrr.tick_size.source_preference: only 'validated_reference_then_assumption'")
+    pref = "verified_point_in_time_reference_then_assumption" if v2 else "validated_reference_then_assumption"
+    if ts["source_preference"] != pref:
+        raise SpecError(f"lsrr.tick_size.source_preference: only {pref!r}")
     _num("lsrr.tick_size.assumed_value", ts["assumed_value"], 0, 1, lo_open=True)
     if ts["on_missing"] not in ("assume_labelled", "reject"):
         raise SpecError("lsrr.tick_size.on_missing: 'assume_labelled' or 'reject'")
     _ranking(sid, doc["ranking"])
+    wrong = "relative_volume" if v2 else "signal_candle_rvol"
+    if wrong in doc["ranking"]:
+        raise SpecError(f"lsrr.ranking: {wrong!r} is not a ranking value of lsrr version {doc.get('version')}")
     return doc
 
 

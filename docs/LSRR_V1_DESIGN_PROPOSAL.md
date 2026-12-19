@@ -326,3 +326,25 @@ The behaviour is as approved. These are interface and naming details only.
 - **C2.** PDH/PDL use only the immediately preceding session named by the session context (`prev["day"]`, from the session calendar in the input builder). If the stock's latest earlier session in the bars is a different day, the levels are unavailable; no older session is ever used instead. The 75-complete-bar requirement is unchanged.
 
 No parameter or rule changed. Audit items M1 (tick provenance), M2 (duplicate-level fallback) and M3 (meaning of relative volume) remain open decisions.
+
+## 10. Audit items M1, M2 and M3 as LSRR v2 (2026-12-19)
+
+The user approved all three decisions. They are a new locked baseline, `lsrr@2`, because locked baselines are immutable. `lsrr@1` is unchanged and still loadable; `current` now names `lsrr@2`.
+
+- **M1, tick-size provenance (both versions).** A reference is used only if all of these hold:
+  - `verified` is true;
+  - the source is a recognised point-in-time source (`NSE_SECURITY_MASTER_POINT_IN_TIME` or `NSE_TICK_SIZE_CIRCULAR`; the current Upstox instrument master is not one);
+  - units are exactly `INR` (rupees or paise are never inferred or converted);
+  - `effective_from` is on or before the session (and `effective_to`, if given, is not before it);
+  - the value is 0.01 to 1.00 in whole paise.
+
+  Otherwise the labelled 0.05 assumption applies, and the rejection reason is recorded. No such reference data exists yet.
+- **M2, per-level duplicates.** Every swept level (PDH, PDL, ORH, ORL) is evaluated against every rule, including RVOL and eligibility. Levels already consumed this session are excluded, and the nearest remaining qualifying level is selected (ties broken by level name). A level is consumed only by an emitted signal that selected it. Each candidate's status and reason are recorded.
+- **M3, signal-candle RVOL.** `signal_candle_rvol` is the signal candle's volume divided by the mean volume of the same 5-minute slot over the previous 10 valid sessions.
+  - Only sessions before today count, taken newest first.
+  - A session without exactly one complete, sane bar at that slot is skipped and recorded.
+  - With fewer than 10 valid observations, or a zero mean, the value is unavailable and no signal is given.
+  - The threshold stays 1.5.
+  - `cumulative_session_rvol` is reported only as a diagnostic.
+
+Unchanged: levels, zone, sweep, reclaim, close location, approach, exits, `execution@3`, C1 and C2.

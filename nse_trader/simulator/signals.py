@@ -3,7 +3,7 @@ holds only data ending at or before T (the simulator builds the view; nothing la
 
 - StrategySignals runs the existing strategy modules (momentum.evaluate / reversal.evaluate) over
   the view: universe ranking at T (common.rank_universe), strategy decisions, then candidate
-  ranking (common.rank_candidates). No strategy logic lives here. LSRR (lsrr@1, additive) is
+  ranking (common.rank_candidates). No strategy logic lives here. LSRR (lsrr@N, additive) is
   registered here too; only modules declaring ACCEPTS_TICK receive the optional per-instrument tick
   record (tick_by_key), so the momentum / reversal calls are unchanged.
 - ScriptedSignals replays pre-built decision records at their decision time (synthetic scenario
@@ -38,7 +38,9 @@ class StrategySignals:
     def __init__(self, *, strategies: dict[str, dict], common: dict, mode: str, prev_by_key: dict,
                  eligibility_by_key: dict, circuit_scenario: str | None, tick_by_key: dict | None = None):
         """strategies: {strategy_id: spec}. mode: the strategy mode ('historical' or 'paper').
-        tick_by_key (optional): {key: {"value", "source"}} validated per-instrument tick sizes, passed only to
+        tick_by_key (optional): {key: {"value", "source", "verified", "units", "effective_from"[, "effective_to"]}}
+        per-instrument tick-size references; LSRR uses one only with complete provenance (lsrr.tick_reference_problem),
+        else its labelled assumption. Passed only to
         strategy modules that declare ACCEPTS_TICK; a missing key means no validated value."""
         for sid in strategies:
             if sid not in STRATEGY_MODULES:

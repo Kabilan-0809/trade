@@ -53,7 +53,7 @@ class RealConfigTests(Base):
         base = S.load_baselines(REAL)
         self.assertEqual(set(base), {f"{i}@{v}" for i in ("common", "momentum_continuation", "vwap_reversal",
                                                           "portfolio", "execution") for v in (1, 2)} | {"common@3", "simulator@1", "simulator@2"}
-                         | {"execution@3", "lsrr@1"})          # LSRR v1 (additive); legacy current refs unchanged
+                         | {"execution@3", "lsrr@1", "lsrr@2"})   # LSRR (additive); legacy current refs unchanged
         self.assertEqual(set(S.current_refs(REAL, base).values()),
                          {"common@3", "momentum_continuation@2", "vwap_reversal@2", "portfolio@2", "execution@2",
                           "simulator@2"})

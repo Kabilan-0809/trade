@@ -296,9 +296,18 @@ class EntryTests(unittest.TestCase):
 
 
 class TickTests(unittest.TestCase):
-    def test_validated_reference_tick_wins_and_is_recorded(self):
+    def test_reference_without_provenance_falls_back_to_labelled_assumption(self):   # audit M1
         d = ev(LONG_PDL_0920, T0925, tick={"value": 0.01, "source": "synthetic reference"})
-        self.assertEqual(d["tick"], {"value": 0.01, "source": "synthetic reference"})
+        self.assertEqual(d["tick"], {"value": 0.05, "source": "assumed", "verified": False,
+                                     "reference_rejected": "reference not verified"})
+        self.assertIn("TICK SIZE ASSUMED 0.05 (no validated point-in-time reference)", d["labels"])
+
+    def test_verified_reference_tick_wins_and_is_recorded(self):
+        ref = {"value": 0.01, "source": "NSE_TICK_SIZE_CIRCULAR", "verified": True, "units": "INR",
+               "effective_from": "2026-01-01"}                   # SYNTHETIC record with complete provenance
+        d = ev(LONG_PDL_0920, T0925, tick=ref)
+        self.assertEqual(d["tick"], {"value": 0.01, "source": "NSE_TICK_SIZE_CIRCULAR", "verified": True,
+                                     "reference_rejected": None})
         self.assertFalse(any("TICK SIZE ASSUMED" in x for x in d["labels"]))
         self.assertAlmostEqual(d["level"]["zone_half_width"], max(0.1 * d["exit_plan"]["atr"], 0.02))
 

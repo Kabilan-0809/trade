@@ -16,7 +16,8 @@
     "simulator@1": "c8bac0cbc996aa06e49966039e3ffa0e492e4d506e92ff336810b31ad697a5c9",
     "simulator@2": "1aa4ef15e510ce7495c0d51adecd83d4e2f878f1222e45b92d2d65c0db0ce5ac",
     "execution@3": "629d704e6efd03531afc006eab0a510abc66d74625493c790c9ec8d5a103a760",
-    "lsrr@1": "a9c47358b2bddeb98bc4cb1ebbf97dfd39f466c5c2a16f4df1a08b76b9d805b0"
+    "lsrr@1": "a9c47358b2bddeb98bc4cb1ebbf97dfd39f466c5c2a16f4df1a08b76b9d805b0",
+    "lsrr@2": "e52ff1405323d46a5bf4395d7403f1adba9f27fcdea64a25f53423b8f3ab9836"
   },
   "current": {
     "common": 3,
@@ -25,6 +26,6 @@
     "portfolio": 2,
     "execution": 2,
     "simulator": 2,
-    "lsrr": 1
+    "lsrr": 2
   }
 }

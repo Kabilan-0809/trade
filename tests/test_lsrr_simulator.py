@@ -302,7 +302,7 @@ class MixedRunRefusalTests(unittest.TestCase):
         with self.assertRaises(BE.BacktestError):
             BE.resolve(BE.BacktestConfig(run_id="mix", strategies=["lsrr", "momentum_continuation"]), REAL)
         res = BE.resolve(BE.BacktestConfig(run_id="solo", strategies=["lsrr"]), REAL)
-        self.assertEqual((res["refs"]["execution"], res["refs"]["lsrr"]), ("execution@3", "lsrr@1"))
+        self.assertEqual((res["refs"]["execution"], res["refs"]["lsrr"]), ("execution@3", "lsrr@2"))
 
     def test_execution2_entry_unchanged(self):
         from tests.sim_fixtures import sim
