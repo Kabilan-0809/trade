@@ -40,49 +40,47 @@ What it does not give us:
 | Usage is metered in rolling windows | Ticks must be cheap and bounded; cadence is a budget, not "as often as possible" |
 | LLM arithmetic is unreliable | Every price, size, P&L and limit is computed in Python |
 
-## 2. Decision: deterministic core, AI supervisor
+## 2. Decision: Claude is the trader, Python is its toolkit and limits (D19, 2026-12-29)
+
+This replaces the earlier "deterministic core, AI supervisor" design and D7.
 
 ```
-                 Claude Code (judgment, 5-15 min cadence)
-                 skills: status, scan, analyse, arm/disarm intents, review
-                        |  python -m nse_trader <cmd> --json   (CLI, JSON out)
+  Claude Code (the trader; short repeated runs)
+     market -> radar -> stock -> decide: enter / wait / reject / hold / modify / exit
+                        |  python -m nse_trader desk <cmd>   (CLI, JSON; the reasoning is stored first)
                         v
-  +---------------------------------------------------------------------+
-  |  nse_trader (Python, deterministic)                                 |
-  |   clock/calendar -> market data -> scanners/indicators -> backtest  |
-  |   trade intents --> RISK GATE (hard, fail-closed) --> executor      |
-  |   engine process: monitors bars, triggers armed intents, enforces   |
-  |   stops / square-off / kill switch WITHOUT Claude                   |
-  +---------------------------------------------------------------------+
-                        |                              |
-                 runtime/ (state, journal,       broker adapter
-                 heartbeat, KILL)                (paper first)
+  One engine process (Python): live feed -> candles -> facts and snapshot
+     request -> objective limits (fail closed) -> size -> wait for Claude's trigger -> paper fill
+     stops, targets, square-off, loss locks, KILL / FLATTEN: all work WITHOUT Claude
+                        |
+  runtime/desk/: hash-chained journal + checkpoint (truth), SQLite memory (reasons, results, lessons)
 ```
 
-Division of labour:
+- **Claude decides** which stock, when, on what plan, and when to leave. It needs no approval per trade.
+- **Python calculates and enforces.** It may refuse for an objective reason; it never proposes, ranks or replaces a
+  trade, and never judges whether one is attractive.
+- **Python alone protects open positions**, whether or not Claude is running.
+- **The user** starts and stops the desk, records data permissions, and changes limits.
 
-- **Claude decides what and under which conditions.** It arms a *trade
-  intent*: symbol, side, trigger condition, stop, target, valid-until, reason.
-- **Python decides exactly when, and whether it is allowed.** The engine
-  triggers an armed intent on a closed bar, runs the risk gate, sizes it, and
-  sends it to the (paper) broker.
-- **Python alone protects open positions.** Broker-side stop orders, a
-  time-based square-off well before the broker's auto square-off, a daily loss
-  stop and a kill switch. If Claude disappears, no new entries are taken
-  (stale heartbeat) and existing positions are still managed to flat.
+Reasons: the rules-only strategies lost in every historical run, and the user wants judgment, not another rule set.
+The safety core of the paper engine (P4 / P5) is reused unchanged through hooks; the strategy path keeps working for
+its tests. Contract and operation: `docs/AI_DESK.md`.
 
-Rejected alternatives:
+**Refinements (2026-12-29, user's five points; details in `docs/AI_DESK.md` 6-8 and `docs/SWING_BOOK.md`).**
 
-- *One long interactive session with `/loop` all day, Claude does everything*:
-  simplest, but any session failure leaves positions unmanaged, and context
-  compaction loses state.
-- *Python daemon calling `claude -p` for each decision*: inverts control (Python
-  becomes the orchestrator) and depends on the CLI being installed and
-  authenticated headlessly. Kept as a possible later *tick runner*, not the
-  design centre.
-- *Reference repo's model (human types yes per order)*: safe but not an
-  orchestrator. We keep its gate ideas, not its human-in-every-step flow,
-  except for live orders (section 4).
+- **Surveillance evidence** comes from one consolidated exchange file under a recorded permission with the use
+  `paper_trading`, picked up automatically by `desk prepare`. Daily manual downloads are not the architecture. No permitted
+  source exists yet, so entries stay refused.
+- **Desk limits are versioned configuration**: each change writes a new locked version with a reason, and `paper.lock.json`
+  names the current one. Only the user changes them, never during a session. Risk limits stay in `portfolio@2`.
+- **Observations can be recovered and are isolated**: own journal, checkpoint and fault records, so a planned kill never
+  touches the trading runtime. Planned disconnects are refused outside observe mode.
+- **The swing book is its own package and ledger** (`nse_trader/swing/`), not a mode of the intraday session. Unclear
+  corporate actions freeze a position instead of guessing. Size is bounded by an overnight stress loss, not only the stop.
+
+Rejected alternatives: Claude holding the feed or the stops itself (any interruption leaves positions unmanaged); Python
+scoring opportunities for Claude (moves the decision back into rules); a message broker or a second service (files and
+one process are enough); a Python daemon that calls an LLM API (excluded by the user).
 
 ## 3. Interaction contract between Claude Code and Python
 
@@ -859,7 +857,7 @@ Decisions (user, 2026-12-15):
 | D4 | Paper execution models achievable post-signal fills from bid/ask, the processing delay and adverse slippage. An already-passed candle open is never used. This becomes a new versioned spec `execution@3`; `execution@2` and the locked baselines are unchanged. |
 | D5 | Paper trading is long-only initially. |
 | D6 | A separate flatten-all control for paper positions, which can never reach a real broker order route. KILL keeps its meaning (no entries, exits continue). |
-| D7 | No per-trade human or Claude approval: the strategy rules decide trades autonomously inside the engine. Human approval is required only to activate a mode. For the rules-based baseline strategies in paper mode, this replaces section 2's "Claude arms trade intents". Claude supervises, explains, and may only make the system safer (for example KILL). |
+| D7 | **Superseded 2026-12-29 by D19: Claude is the discretionary paper trader.** Original: No per-trade human or Claude approval: the strategy rules decide trades autonomously inside the engine. Human approval is required only to activate a mode. For the rules-based baseline strategies in paper mode, this replaces section 2's "Claude arms trade intents". Claude supervises, explains, and may only make the system safer (for example KILL). |
 | D8 | Approved 2026-12-15 with the user's modifications (design doc section 8). Mandatory fail-closed **safety limits** S1-S10 raise named **entry blocks**: they stop new entries only, while protective exits, risk monitoring, marking, the daily-loss check, checkpoints and journaling keep running and are themselves health-monitored (a failure there is a critical system fault, D15). No safety limit uses a generic kill switch; the engine never creates KILL. **Performance objectives** O1-O12 are measured and reported and do not gate trading, except O8. Key values: S1 candle deadline 20 s. S2 connection health from documented mechanisms only (socket state, ping/pong, close frames, server pings, `market_info` status), never from tick frequency, so a quiet market is not a fault; 60 s recovery. S3 a fill needs a quote that arrived after the order, has a valid book, is at most 1 s old and comes within a 5 s wait, otherwise the fill is rejected. S4 clock offset 2 s. S5 signal validity 60 s. S6 processing over 60 s blocks entries only. S7 restart conditions. S8 individually missing stocks always excluded, and 5 or more missing blocks the window. S9 memory 3 GB, free RAM 1 GB, free disk 5 GB. S10 token verified before the open and through 15:45. O8 exponential backoff; after three failed reconnect cycles, entry block and alert while recovery continues. O10 genuine missing candles reported separately from zero-trade and unknown minutes. O11 exact versus within-one-tick parity, accounting for timestamp alignment, corporate actions and historical corrections; 99.5 % is provisional. |
 | D9 | `websockets` and `protobuf` are the only new dependencies, isolated to the feed module, pinned in a hash-checked lock file (`--require-hashes`), with version and proto-file integrity checks at engine start. This is the agreed exception to "standard library only". |
 | D10 | Stops and targets: live price-crossing detection (long stop: a live trade price at or below the stop; long target: a live trade price above the target), then execution at the next qualifying quote (S3) as a market-type paper order. An exit is never abandoned: a rejected fill retries on the next qualifying quote. |
@@ -871,6 +869,7 @@ Decisions (user, 2026-12-15):
 | D16 | **Superseded 2026-12-22 by B1: every fault class F1-F5 is an emergency; there are no contained faults.** Original: Fault containment. After a contained fault (fault recording or a monitoring layer), protective exit management continues only while exit processing and position integrity are each independently verified healthy. If exit processing, position integrity or risk monitoring cannot be trusted, the system enters the emergency state: no automated trading actions (no orders, no flatten), positions declared UNPROTECTED, in-flight exits UNKNOWN until reconciled. Positions are never flattened automatically merely because an unrelated protective component failed. Fills are never invented and exits never assumed. |
 | D17 | Recovery. Explicit terminal recovery (`paper recover`) with integrity checks and reconciliation may restore protective management only. New entries stay blocked for the rest of that trading session, and entry permission is never restored automatically. Later sessions need a cleared `CRITICAL_FAULT` marker and a new mode approval. |
 | D18 | **Superseded 2026-12-22 by B1 (monitoring layers) and B3 (acknowledgement): one in-process HEALTHY / DEGRADED / EMERGENCY state; `paper acknowledge` deletes the marker after a durable, verified acknowledgement.** Original: Monitoring independence. Three layers: the engine heartbeat with per-subsystem timestamps, an independent watchdog process, and an operating-system-level supervisor that checks both (mechanism open, Q20). Protection status is computed by readers from the heartbeats, and a stale watchdog or supervisor never leaves it PROTECTED. An independent alert path that does not depend on `runtime/` or primary storage exists for journal or storage failures (mechanisms open, Q21). A fault counts as recorded only after a verified durable write (fsync and read-back SHA); otherwise alerts state that it was not durably recorded. |
+| D19 | (User, 2026-12-29; replaces D7.) Claude is the autonomous discretionary decision-maker for paper trading. It may enter, manage and exit paper positions through the Python tools without per-trade approval. Python validates objective safety and may refuse, but never substitutes its own trading opinion. The user keeps control of starting, stopping and configuring. D1 (typed activation), D5, D6, D14, D17, U1, U2 and every limit stay in force. Section 2 and `docs/AI_DESK.md`. |
 
 **Numbering note (2026-12-18).** The user's LSRR v1 approval (3h) assigns `execution@3` to the
 historical "first open strictly after the decision" convention. The quote-based paper execution of
@@ -1037,7 +1036,7 @@ complete outputs (`tests/test_legacy_regression.py`).
 | 3 Paper, unattended | scheduled/stateless ticks, recovery drills | clean recovery from killed sessions, stale data, restarts |
 | 4 Live, minimal size | real broker adapter | user's explicit decision |
 
-**Live orders.** Claude (the assistant) will not place live orders itself.
+**Live orders.** Claude (the assistant) will not place live orders itself. D19 covers paper trading only.
 Live mode requires a human confirmation step per armed intent (or the user
 operating the live engine themselves). The paper path is fully automatable.
 

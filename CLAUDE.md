@@ -1,7 +1,9 @@
 # CLAUDE.md
 
-NSE intraday trading agent. Claude Code is the orchestrator; the `nse_trader`
-Python package does all deterministic work.
+NSE paper-trading agent. **Claude is the trader (D19)**: it finds opportunities,
+decides and manages paper trades without per-trade approval. The `nse_trader`
+Python package is its toolkit: data, calculations, objective limits, paper
+execution and protection. See `docs/AI_DESK.md`.
 
 ## Always
 
@@ -16,6 +18,10 @@ Python package does all deterministic work.
 
 - Every price, size, P&L, indicator, limit and time calculation happens in
   Python. Claude never computes these itself.
+- Python never picks, ranks as advice, or replaces a trade; it may refuse one
+  for an objective reason. Claude never sends a quantity and never loosens a stop.
+- Every trading decision, including not trading, goes through `desk act`, so the
+  reason is stored before the outcome.
 - Capabilities are `python -m nse_trader <command>` subcommands that print the
   JSON envelope (`ok, command, as_of, data, warnings, errors`) and use exit
   codes 0 ok / 1 valid "no" / 2 error.

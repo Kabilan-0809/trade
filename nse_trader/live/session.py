@@ -36,7 +36,8 @@ paper_safety@4 (B6, 2026-12-22): a CARRIED_RECONCILED position keeps its protect
   minute (pre-open prints ignored); its scheduled CARRY_OVER_EXIT starts at the first minute with participation
   evidence, or at the 09:25 IST deadline, never backdated. A stop trigger (or FLATTEN / outage exit) first starts
   the ordinary exit and supersedes the scheduled one: one exit per position.
-Nothing is sent anywhere and no broker order route exists. Mode A only.
+Nothing is sent anywhere and no broker order route exists. This class runs Mode A only; the AI desk (D19,
+desk/session.py) replaces the strategy path through the _load_rules, _plan and _decision_state hooks.
 """
 from __future__ import annotations
 
@@ -218,6 +219,13 @@ class _Recorder:
 # ====================================================================== session
 
 class PaperSession:
+    """The safety core plus one decision path. The hooks a decision path overrides (desk/session.py, D19):
+    _load_rules, _new_shadow, _candles, _plan, _decision_state, _restore_decisions, _s7 and the class values below.
+    The path in this class (fixed strategy rules through the shadow simulator) is synthetic replay only (Mode A)."""
+
+    MODES = ("A",)
+    journal_label, book_mode = "SYNTHETIC", "synthetic"
+
     def __init__(self, *, mode: str, day: date, symbols: dict, strategy_ref: str, strategy_folder: Path,
                  paper_folder: Path, source, journal_path: Path, run_id: str, start: datetime,
                  tick_size_by_key: dict, runtime_dir: Path, history_5m: dict | None = None,
@@ -226,20 +234,11 @@ class PaperSession:
                  resume: dict | None = None, preparation: dict | None = None):
         """resume: {'checkpoint': Path, 'operator_initiated': True} (D17 restart, a user action).
         preparation: prepare_session's result (journalled; its blocks applied); required when `carry` is given."""
-        if mode != "A":
-            raise SessionError("only Mode A (synthetic or recorded replay) is implemented; Mode B / C are not started")
-        self.ident = RR.identity(mode=mode, strategy_ref=strategy_ref, strategy_folder=strategy_folder,
-                                 paper_folder=paper_folder)
-        base = S.load_baselines(Path(strategy_folder))
-        self.sid = strategy_ref.split("@")[0]
-        self.mod = STRATEGY_MODULES[self.sid]
-        self.spec = base[strategy_ref]["doc"]
-        ex_ref = self.ident["execution"]["ref"]
-        self.ex, self.ex_ref, self.ex_sha = base[ex_ref]["doc"], ex_ref, base[ex_ref]["sha256"]
-        self.shadow_refs = S.run_refs(Path(strategy_folder), base, [self.sid])
-        self.base = base
-        self.port = base[self.shadow_refs["portfolio"]]["doc"]
-        self.common = base[self.shadow_refs["common"]]["doc"]
+        if mode not in self.MODES:
+            raise SessionError(f"mode {mode!r} is not available here: only {self.MODES} (the strategy-rule path is "
+                               "Mode A, synthetic or recorded replay, only)")
+        self.mode = mode
+        self._load_rules(mode, strategy_ref, strategy_folder, paper_folder)
         th = T.load(Path(paper_folder), "paper_thresholds", 1)["doc"]["safety"]
         self.s1, self.s2, self.s3, self.s5 = th["S1"], th["S2"], th["S3"], th["S5"]
         self.policy = T.load(Path(paper_folder), "paper_protection", 1)["doc"]
@@ -255,7 +254,7 @@ class PaperSession:
         self.carry_pending: dict[str, dict] = {}         # key -> carry context while the scheduled exit waits
         self.recovered_at: datetime | None = None        # restart: feed parts stamped earlier are ignored
         self.quote_floor: dict[str, datetime] = {}       # key -> exchange time of the latest quote used
-        self.j = J.Journal(self.journal_path, run_id=run_id, label="SYNTHETIC")
+        self.j = J.Journal(self.journal_path, run_id=run_id, label=self.journal_label)
         self.records: list[dict] = []
         self.builder = CB.CandleBuilder(day=day, keys=symbols, deadline_seconds=self.s1["candle_final_deadline_seconds"])
         self.market = MS.MarketState(symbols)
@@ -294,7 +293,7 @@ class PaperSession:
             self.book = carry["body"]["book"]
         else:
             cap = initial_capital if initial_capital is not None else self.port["initial_capital"]
-            self.book = B.new_book(book_id=run_id, mode="synthetic", strategies=[self.sid], initial_capital=cap,
+            self.book = B.new_book(book_id=run_id, mode=self.book_mode, strategies=[self.sid], initial_capital=cap,
                                    metadata={"identity": self.ident}, created_at=start)
         self._j("session_started", {"identity": self.ident, "paper_safety": self.safety_ref, "day": day,
                                     "mode": mode, "entry_block": list(entry_block or [])}, start)
@@ -326,6 +325,20 @@ class PaperSession:
         self._checkpoint(start)
 
     # ------------------------------------------------------------------ setup helpers
+
+    def _load_rules(self, mode: str, strategy_ref: str, strategy_folder: Path, paper_folder: Path) -> None:
+        self.ident = RR.identity(mode=mode, strategy_ref=strategy_ref, strategy_folder=strategy_folder,
+                                 paper_folder=paper_folder)
+        base = S.load_baselines(Path(strategy_folder))
+        self.sid = strategy_ref.split("@")[0]
+        self.mod = STRATEGY_MODULES[self.sid]
+        self.spec = base[strategy_ref]["doc"]
+        ex_ref = self.ident["execution"]["ref"]
+        self.ex, self.ex_ref, self.ex_sha = base[ex_ref]["doc"], ex_ref, base[ex_ref]["sha256"]
+        self.shadow_refs = S.run_refs(Path(strategy_folder), base, [self.sid])
+        self.base = base
+        self.port = base[self.shadow_refs["portfolio"]]["doc"]
+        self.common = base[self.shadow_refs["common"]]["doc"]
 
     def _safety_ref(self, folder) -> dict:
         r = T.load(Path(folder), "paper_safety", SAFETY_VERSION)
@@ -858,17 +871,23 @@ class PaperSession:
         if not r["accepted"]:
             self._j("signal_rejected", {"intent_id": iid, "decision_time": b, "reasons": r["reasons"]}, now, key)
             return
-        self.signals[iid] = {"decision": d, "decision_time": b, "reference_price": ref}
-        o = PO.ParentOrder(order_id=f"entry|{iid}", kind=PO.ENTRY, key=key, qty=int(r["qty"]), t_order=now,
+        self._j("signal", {"intent_id": iid, "decision_time": b, "side": d["side"], "rank": d.get("rank"),
+                           "signal_bar_close": d.get("signal_bar_close")}, now, key)
+        self._create_entry(iid, key, int(r["qty"]), decision=d, decision_time=b, ref=ref, deadline=deadline, now=now)
+
+    def _create_entry(self, iid: str, key: str, qty: int, *, decision: dict, decision_time: datetime, ref: float,
+                      deadline: datetime, now: datetime) -> PO.ParentOrder:
+        """The paper entry order for an already accepted risk decision (both decision paths)."""
+        self.signals[iid] = {"decision": decision, "decision_time": decision_time, "reference_price": ref}
+        o = PO.ParentOrder(order_id=f"entry|{iid}", kind=PO.ENTRY, key=key, qty=qty, t_order=now,
                            execution=self.ex, ex_ref=self.ex_ref, ex_sha=self.ex_sha, s3=self.s3,
                            tick_size=self.ticks.get(key), day=self.day, deadline=deadline, reason="signal")
         o.intent_id = iid
         self.entries[key] = o
         self.orders[o.id] = o
-        self._j("signal", {"intent_id": iid, "decision_time": b, "side": d["side"], "rank": d.get("rank"),
-                           "signal_bar_close": d.get("signal_bar_close")}, now, key)
         self._j("order_created", {"order_id": o.id, "intent_id": iid, "kind": "entry", "requested_qty": o.requested,
                                   "t_order": now, "deadline": deadline, "reference_price": ref}, now, key)
+        return o
 
     # ------------------------------------------------------------------ quotes, fills and triggers
 
@@ -879,13 +898,18 @@ class PaperSession:
         return CO.order_charges("buy" if side == "long" else "sell", q, price, self.day, self.ex, self.ex_ref,
                                 self.ex_sha)["total"]
 
-    def _quote(self, t: FeedTick, now: datetime) -> None:
+    def _note_bid(self, t: FeedTick, now: datetime) -> None:
+        """Remember the last S3-valid bid (valuation only)."""
         key = t.key
         q = MS.qualify(t, t_order=t.t_recv - timedelta(microseconds=1), now=now, s3=self.s3,
                        tick_size=self.ticks.get(key))
         if q["ok"]:
             te = q["t_exch"]
             self.val.setdefault(key, {})["bid"] = (q["bid"], _dt(te) if isinstance(te, str) else te)
+
+    def _quote(self, t: FeedTick, now: datetime) -> None:
+        key = t.key
+        self._note_bid(t, now)
         o = self.entries.get(key)
         if o is not None and o.open:
             recs = o.on_quote(t, now, cap=self._cap(key, now), ledger=self.ledger, depth=self.depth,
@@ -939,6 +963,10 @@ class PaperSession:
         if held < 0 or held != carried + bought - sold:
             self.fault("F3", f"{key}: book quantity {held} != carried {carried} + bought {bought} - sold {sold}", now)
 
+    def _plan(self, decision: dict, price: float) -> dict:
+        """Stop and target for a fill at `price`: {"accepted", "stop", "target", "reason"}."""
+        return self.mod.plan_exits(decision, price)
+
     def _entry_fill(self, o: PO.ParentOrder, r: dict, now: datetime) -> None:
         key, q, px = o.key, r["qty"], r["price"]
         raw = sum(x["price"] * x["taken_qty"] for x in r["levels"] if x["taken_qty"]) / q
@@ -946,9 +974,9 @@ class PaperSession:
         ch = {"total": r["charges_increment"], "parent_order": o.id, "parent_total": r["parent_charges_total"]}
         sig = self.signals[o.intent_id]["decision"]
         if key not in self.book["positions"]:
-            plan = self.mod.plan_exits(sig, px)
+            plan = self._plan(sig, px)
             if not plan["accepted"]:
-                plan = self.mod.plan_exits(sig, self.signals[o.intent_id]["reference_price"])
+                plan = self._plan(sig, self.signals[o.intent_id]["reference_price"])
             B.open_position(self.book, intent_id=o.intent_id, key=key, symbol=self.symbols[key], side="long",
                             strategy=self.sid, qty=q, fill=fill, stop=plan["stop"], target=plan["target"], charges=ch,
                             at=now, tradability=sig.get("tradability") or "ASSUMED", labels=list(sig.get("labels", [])))
@@ -963,7 +991,7 @@ class PaperSession:
         else:
             pos = self.book["positions"][key]
             avg = (pos["entry_price"] * pos["qty"] + px * q) / (pos["qty"] + q)
-            plan = self.mod.plan_exits(sig, avg)
+            plan = self._plan(sig, avg)
             if plan["accepted"]:
                 plan = E.Simulator._never_loosen(pos, plan)
                 stop, target = plan["stop"], plan["target"]
@@ -1207,17 +1235,20 @@ class PaperSession:
                    "prot_qty": self.prot.qty, "s11": "S11" in self.prot.entry_block,
                    "participation": [[k, m, q] for (k, m), q in self.ledger.used.items()],
                    "depth": [list(k) + [q] for k, q in self.depth.used.items()],
-                   "signals": {i: {"decision": s["decision"], "decision_time": s["decision_time"],
-                                   "reference_price": s["reference_price"]} for i, s in self.signals.items()},
                    "meta": self.meta, "blocks": self.blocks, "emergency": self.emergency,
-                   "final": {k: [cand_js(c) for c in v] for k, v in self.final.items()},
-                   "decided": {k: [[m, st[0]] for m, st in sorted(self.builder.k[k].decided.items())]
-                               for k in self.symbols},
-                   "shadow_ops": self.shadow_ops, "ready": self.ready, "outages": self.outages,
+                   **self._decision_state(), "outages": self.outages,
                    "conn_up": self.conn_up, "flag": self.flag, "kill_on": self.kill_on,
                    "flatten_done": self.flatten_done, "cycle_minute": self.cycle_minute,
                    "labels": {o.id: getattr(o, "label", None) for o in self.orders.values()},
                    "carry_blocked": sorted(self.carry_blocked), "carry_pending": self.carry_pending})
+
+    def _decision_state(self) -> dict:
+        return {"signals": {i: {"decision": s["decision"], "decision_time": s["decision_time"],
+                                "reference_price": s["reference_price"]} for i, s in self.signals.items()},
+                "final": {k: [cand_js(c) for c in v] for k, v in self.final.items()},
+                "decided": {k: [[m, st[0]] for m, st in sorted(self.builder.k[k].decided.items())]
+                            for k in self.symbols},
+                "shadow_ops": self.shadow_ops, "ready": self.ready}
 
     def _checkpoint(self, now: datetime) -> bool:
         body = self._state()
@@ -1265,7 +1296,7 @@ class PaperSession:
             except (RP.ReplayError, KeyError, ValueError):
                 pass
             if not hasattr(self, "book") or body is None:
-                self.book = B.new_book(book_id=self.run_id, mode="synthetic", strategies=[self.sid],
+                self.book = B.new_book(book_id=self.run_id, mode=self.book_mode, strategies=[self.sid],
                                        initial_capital=initial_capital or self.port["initial_capital"], metadata={},
                                        created_at=now)
             self._j("restart_recovery", {"recovered": False, "problems": probs, "policy": "D17_strict",
@@ -1348,30 +1379,7 @@ class PaperSession:
             raise ValueError("the checkpoint was taken in the emergency state: recovery must go through "
                              "recover_protection, not a restart")
         self.book = b["book"]
-        for k, rows in b["decided"].items():
-            st = self.builder.k[k]
-            finals = {c["start"]: cand_from(c) for c in b["final"][k]}
-            for m, kind in rows:
-                st.decided[_dt(m)] = (kind, finals.get(m))
-        self.final = {k: [cand_from(c) for c in v] for k, v in b["final"].items()}
-        for op in b["shadow_ops"]:                      # deterministic rebuild of the decision source
-            if op[0] == "ingest":
-                self.shadow.ingest({k: [cand_from(c) for c in v] for k, v in op[1].items()}, known_at=_dt(op[2]))
-            else:
-                self.shadow.run(until=_dt(op[1]))
-        self.shadow_ops = b["shadow_ops"]
-        self.ready = _dt(b["ready"])
-        rebuilt = {}
-        for t, ds in self.recorder.new:
-            for d in ds:
-                if d.get("signal"):
-                    rebuilt[K.intent_id(self.sid, d["key"], t)] = d
-        self.recorder.new = []
-        for iid, s in b["signals"].items():
-            if iid not in rebuilt or js(rebuilt[iid]) != s["decision"]:
-                raise ValueError(f"signal {iid} not reproduced by the shadow rebuild")
-            self.signals[iid] = {"decision": rebuilt[iid], "decision_time": _dt(s["decision_time"]),
-                                 "reference_price": s["reference_price"]}
+        self._restore_decisions(b)
         self.meta = {k: {**v, "entry_time": _dt(v.get("entry_time")), "decision_time": _dt(v.get("decision_time"))}
                      for k, v in b["meta"].items()}
         for oid, d in b["orders"].items():
@@ -1403,6 +1411,32 @@ class PaperSession:
         if both:
             raise ValueError(f"carry exit both waiting and started for {both}")
         self.last_ck_positions = b["book"]["positions"]
+
+    def _restore_decisions(self, b: dict) -> None:
+        for k, rows in b["decided"].items():
+            st = self.builder.k[k]
+            finals = {c["start"]: cand_from(c) for c in b["final"][k]}
+            for m, kind in rows:
+                st.decided[_dt(m)] = (kind, finals.get(m))
+        self.final = {k: [cand_from(c) for c in v] for k, v in b["final"].items()}
+        for op in b["shadow_ops"]:                      # deterministic rebuild of the decision source
+            if op[0] == "ingest":
+                self.shadow.ingest({k: [cand_from(c) for c in v] for k, v in op[1].items()}, known_at=_dt(op[2]))
+            else:
+                self.shadow.run(until=_dt(op[1]))
+        self.shadow_ops = b["shadow_ops"]
+        self.ready = _dt(b["ready"])
+        rebuilt = {}
+        for t, ds in self.recorder.new:
+            for d in ds:
+                if d.get("signal"):
+                    rebuilt[K.intent_id(self.sid, d["key"], t)] = d
+        self.recorder.new = []
+        for iid, s in b["signals"].items():
+            if iid not in rebuilt or js(rebuilt[iid]) != s["decision"]:
+                raise ValueError(f"signal {iid} not reproduced by the shadow rebuild")
+            self.signals[iid] = {"decision": rebuilt[iid], "decision_time": _dt(s["decision_time"]),
+                                 "reference_price": s["reference_price"]}
 
     # ------------------------------------------------------------------ views
 

@@ -10,4 +10,6 @@ dependencies = []
 live = ["websockets==15.0.1", "protobuf==5.29.5"]
 
 [tool.setuptools]
-packages = ["nse_trader", "nse_trader.marketdata", "nse_trader.brokers", "nse_trader.brokers.upstox"]
+packages = ["nse_trader", "nse_trader.marketdata", "nse_trader.brokers", "nse_trader.brokers.upstox",
+            "nse_trader.desk", "nse_trader.execution", "nse_trader.live", "nse_trader.portfolio", "nse_trader.scanner",
+            "nse_trader.simulator", "nse_trader.strategy", "nse_trader.swing"]

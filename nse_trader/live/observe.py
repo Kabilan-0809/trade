@@ -39,11 +39,13 @@ def _cjs(c) -> dict:
 
 class Observer:
     def __init__(self, *, instruments: dict[str, dict], day: date, deadline_seconds: float, out_dir: Path,
-                 universe: dict | None = None):
+                 universe: dict | None = None, own_candles: bool = True):
+        """own_candles False: the desk engine builds the candles once and hands its records to _candles."""
         self.instruments = instruments                  # key -> {"symbol", "kind"}
         self.day, self.out_dir, self.universe = day, out_dir, universe or {}
         self.ms = MS.MarketState(instruments)
-        self.cb = CB.CandleBuilder(day=day, keys=instruments, deadline_seconds=deadline_seconds)
+        self.cb = CB.CandleBuilder(day=day, keys=instruments, deadline_seconds=deadline_seconds) if own_candles \
+            else None
         self.status, self.reason, self.since = "STARTING", None, None
         self.started_at: datetime | None = None
         self.frames, self.decode_errors, self.last_frame = 0, 0, None
@@ -93,7 +95,8 @@ class Observer:
                 self.last_recv[t.key] = t.t_recv
                 if t.ltt is not None and (t.key not in self.last_trade or t.ltt > self.last_trade[t.key]):
                     self.last_trade[t.key] = t.ltt
-            self._candles(self.cb.on_tick(t, healthy=healthy), now)
+            if self.cb is not None:
+                self._candles(self.cb.on_tick(t, healthy=healthy), now)
             if t.ltp is not None or t.depth or t.cp is not None:
                 self.ms.update(t)
 
@@ -101,7 +104,8 @@ class Observer:
         self.decode_errors += 1
 
     def advance(self, now: datetime) -> None:
-        self._candles(self.cb.advance(now, healthy=self.status == "UP"), now)
+        if self.cb is not None:
+            self._candles(self.cb.advance(now, healthy=self.status == "UP"), now)
         m = now.replace(second=0, microsecond=0)
         if self._minute is None:
             self._minute = m

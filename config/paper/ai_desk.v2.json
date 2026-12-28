@@ -1,0 +1,87 @@
+{
+  "format": 1,
+  "kind": "ai_desk",
+  "id": "ai_desk",
+  "version": 2,
+  "status": "paper_only",
+  "source": "User's master prompt 2026-12-29 (D19). Version 2 (2026-12-29): the user asked for the provisional choices to be documented and easy to change, and for surveillance evidence from permitted sources only.",
+  "_note": "Change values with `python -m nse_trader desk config --set PATH=VALUE --reason TEXT` (user only, no code change): it writes the next version. Capital and risk limits are not here; they stay in portfolio@2.",
+  "refs": {
+    "portfolio": "portfolio@2",
+    "execution": "execution@5",
+    "eligibility": "common@3"
+  },
+  "books": {
+    "intraday": {
+      "enabled": true,
+      "entry_start": "09:20",
+      "entry_cutoff": "14:30",
+      "square_off": "15:10",
+      "max_entries_per_day": 6,
+      "max_entries_per_symbol_per_day": 2,
+      "plan_expiry_max_minutes": 60,
+      "evidence_max_age_minutes": 15
+    },
+    "swing": {
+      "enabled": false,
+      "why_disabled": "not implemented: delivery costs, multi-day carry, corporate actions and a separate capital book do not exist yet"
+    }
+  },
+  "live_window_minutes": 5,
+  "eligibility": {
+    "circuit_room_pct": 1.0,
+    "surveillance": {
+      "permission_id": null,
+      "min_universe_coverage_pct": 98.0,
+      "columns": {
+        "SYMBOL": [
+          "Symbol"
+        ],
+        "ASM-LT": [
+          "Long Term ASM",
+          "Long Term Additional Surveillance Measure (Long Term ASM)",
+          "Long_Term_Additional_Surveillance_Measure (Long Term ASM)"
+        ],
+        "ASM-ST": [
+          "Short Term ASM",
+          "Short Term Additional Surveillance Measure (Short Term ASM)",
+          "Short_Term_Additional_Surveillance_Measure (Short Term ASM)"
+        ],
+        "GSM": [
+          "GSM"
+        ],
+        "ESM": [
+          "ESM"
+        ]
+      }
+    }
+  },
+  "radar": {
+    "pre_breakout": {
+      "max_below_resistance_pct": 1.5,
+      "max_range_ratio": 0.4
+    },
+    "unusual_volume": {
+      "min_volume_surge": 2.5
+    },
+    "early_move": {
+      "min_return_15m_pct": 0.5,
+      "max_change_pct": 3.0
+    },
+    "reversal": {
+      "min_drawdown_pct": 25.0
+    }
+  },
+  "provisional": {
+    "books.intraday.max_entries_per_day": "6. Chosen by Claude, not by the user, and not derived from results. Stops over-trading: with portfolio@2 at 0.25 % risk per trade, six full losses are 1.5 %, but the 1 % daily-loss halt stops entries first (after about four). It mainly limits charges and forces selection.",
+    "books.intraday.max_entries_per_symbol_per_day": "2. One normal attempt and one more if new evidence appears; prevents repeated revenge entries in one stock.",
+    "books.intraday.plan_expiry_max_minutes": "60. A waiting plan rests on evidence that ages, and Claude may be offline. One hour allows a setup to develop but leaves no forgotten plan. Claude can choose a shorter time.",
+    "books.intraday.evidence_max_age_minutes": "15. Claude must have looked at the stock recently; the expected cadence of its runs is 5-15 minutes.",
+    "radar.pre_breakout.max_below_resistance_pct": "1.5. Close enough to the level to act within an hour, far enough to be seen before the break. A guess.",
+    "radar.pre_breakout.max_range_ratio": "0.4. The last 30 minutes used at most 40 % of the day's range: a simple description of compression. A guess.",
+    "radar.unusual_volume.min_volume_surge": "2.5. Five-minute mean volume at 2.5 times the earlier mean; lower values are common noise at the open and close. A guess.",
+    "radar.early_move.min_return_15m_pct": "0.5. Larger than the usual spread and charges of a round trip. A guess.",
+    "radar.early_move.max_change_pct": "3.0. Leaves out stocks that already moved, since the aim is to be early. A guess.",
+    "radar.reversal.min_drawdown_pct": "25. Beaten down in the user's sense rather than an ordinary pullback; the lens also needs signs of a turn. A guess."
+  }
+}

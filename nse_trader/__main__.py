@@ -26,7 +26,7 @@ from .marketdata.provider import ProviderError
 EXIT_OK, EXIT_NO, EXIT_ERROR = 0, 1, 2
 COMMAND_NAMES = ["clock", "status", "md-health", "quote", "candles", "instruments", "universe", "calendar", "daily", "history", "synthetic",
                  "indicators", "quality", "scan", "replay-session", "reference", "readiness", "qualify", "acquire", "mis", "strategy",
-                 "portfolio", "risk", "simulator", "backtest"]
+                 "portfolio", "risk", "simulator", "backtest", "feed", "paper", "desk"]
 
 
 def _emit(command: str, as_of, data=None, warnings=None, errors=None, exit_code=None) -> int:
@@ -1424,6 +1424,12 @@ def cmd_paper(args, now) -> int:
     return _emit("paper", now, r, ["no paper session runner exists yet, so 'no session running' is the user's "
                                    "statement"])
 
+def cmd_desk(args, now) -> int:
+    """The AI paper-trading desk (D19): nse_trader/desk/cli.py."""
+    from .desk import cli
+    return cli.run(args, now, project_paths(), _emit, _interactive)
+
+
 COMMANDS = {
     "clock": cmd_clock, "status": cmd_status, "md-health": cmd_md_health,
     "quote": cmd_quote, "candles": cmd_candles, "instruments": cmd_instruments,
@@ -1433,7 +1439,7 @@ COMMANDS = {
     "replay-session": cmd_replay_session, "reference": cmd_reference,
     "readiness": cmd_readiness, "qualify": cmd_qualify, "acquire": cmd_acquire, "mis": cmd_mis, "feed": cmd_feed,
     "strategy": cmd_strategy, "portfolio": cmd_portfolio, "risk": cmd_risk,
-    "simulator": cmd_simulator, "backtest": cmd_backtest, "paper": cmd_paper,
+    "simulator": cmd_simulator, "backtest": cmd_backtest, "paper": cmd_paper, "desk": cmd_desk,
 }
 
 def _parser() -> argparse.ArgumentParser:
@@ -1602,6 +1608,8 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--minutes", type=float, help="run: stop after this many minutes (default: until STOP / Ctrl+C)")
     s.add_argument("--limit", type=int, help="run: only the first N equities (plus the indices), for a trial")
     s.add_argument("--summary", action="store_true", help="status: omit the per-instrument rows")
+    from .desk.cli import add_parser as desk_parser
+    desk_parser(sub, argparse)
     s = sub.add_parser("calendar", help="NSE trading calendar: refresh (Upstox public API) | show")
     s.add_argument("--now", default=argparse.SUPPRESS)
     s.add_argument("action", choices=["refresh", "show"])

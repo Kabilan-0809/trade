@@ -75,6 +75,8 @@ class CandleBuilder:
         self.grid = grid(day, first, last)
         self.gridset = set(self.grid)
         self.k = {key: _Key() for key in sorted(keys)}
+        self._due = 0                                               # grid index: every earlier minute is decided for
+                                                                    # every instrument (advance() starts here)
 
     # ------------------------------------------------------------------ inputs
 
@@ -125,14 +127,17 @@ class CandleBuilder:
         """Decide every undecided minute whose deadline (m + 1 min + S1) has passed by `now`."""
         if now.tzinfo is None:
             raise CandleError("now must be timezone-aware")
-        out = []
+        end = self._due
+        while end < len(self.grid) and self.grid[end] + ONE + self.deadline <= now:
+            end += 1
+        if end == self._due:                              # called for every tick: nothing is due most of the time
+            return []
+        due, out = self.grid[self._due:end], []
         for key, st in self.k.items():
-            for m in self.grid:
-                if m + ONE + self.deadline > now:
-                    break
-                if m in st.decided:
-                    continue
-                out.append(self._deadline(key, st, m, now, healthy))
+            for m in due:
+                if m not in st.decided:
+                    out.append(self._deadline(key, st, m, now, healthy))
+        self._due = end
         return out
 
     def discard_before(self, cut: datetime, detail: str) -> list[dict]:

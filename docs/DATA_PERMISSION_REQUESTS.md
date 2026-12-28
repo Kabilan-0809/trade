@@ -179,6 +179,54 @@ a subscription, could you tell me:
 Thank you,
 [Your name]
 
+## Draft 5: NSE Data & Analytics, surveillance indicators (prepared 2026-12-29, not sent)
+
+Send to marketdata@nse.co.in after checking the address on NSE's own site.
+
+Subject: Permission or licence for the daily surveillance indicator file, private paper trading
+
+Dear NSE Data & Analytics team,
+
+I am an individual running a private paper-trading program on my own computer: virtual money only, no other users, no
+service, no redistribution. Before the program considers a stock, I want it to check whether the stock is under long-term
+ASM, short-term ASM, GSM or ESM, so that it leaves such stocks out.
+
+NSE publishes this once a day in the consolidated surveillance indicator file (REG1_INDddmmyy.csv), and I understand that
+your Masters Data product also carries a surveillance indicator. Your website terms restrict automated collection,
+storage and use for virtual trading, so I am asking first.
+
+1. May I retrieve this one file automatically once per trading day, store it locally, and use it for private paper
+   trading? If yes, by which method, on what conditions and until when?
+2. If not, which licensed product contains all four measures, is it open to an individual, and what does it cost?
+3. At what time is the file published, and does a file dated T apply to trading on T or on the next trading day?
+4. Could you send the file's specification: exact column names, codes and the meaning of 100?
+5. If a stock is missing from the file, does that mean it is under no measure?
+6. May files already stored be kept after the permission ends?
+
+Regards,
+[Your name]
+[Contact details]
+
+## Draft 6: Upstox, surveillance indicator in the instrument file (prepared 2026-12-29, not sent)
+
+Send through Upstox's developer support or community.
+
+Subject: Request: ASM / GSM / ESM indicator in the instrument JSON
+
+Hello,
+
+I use the Upstox API with virtual money only. The instrument files contain series, security type and the MIS list, but I
+found no field for exchange surveillance measures.
+
+1. Is the stage of long-term ASM, short-term ASM, GSM and ESM available anywhere in the API today?
+2. If not, could it be added to the daily NSE instrument file, one field per measure?
+3. Does `security_type` ever reflect a surveillance measure?
+4. Does the corporate-actions endpoint list events before their ex-date, and how is `ratio` to be read for a bonus and for
+   a split?
+
+Thank you,
+[Your name]
+
 ---
 
 ## After a reply
@@ -187,4 +235,5 @@ Thank you,
   its path in the permission record.
 - Record exactly what it allows, per use, plus coverage dates, expiry and
   what it says about continued use after expiry (or `null` if it says nothing).
+- For surveillance data the record needs the use `paper_trading: true` (added 2026-12-29; absent means not allowed).
 - Then we choose the source and build its importer or fetcher.

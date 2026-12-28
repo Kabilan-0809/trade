@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "kind": "swing_book",
+  "id": "swing_book",
+  "version": 1,
+  "status": "paper_only",
+  "enabled": false,
+  "why_disabled": "stage 1 only: ledger, costs, corporate actions and overnight risk exist offline; execution, daily operation and the user's capital and limits do not",
+  "_note": "Every null below is the user's decision. While any is null the size is always 0. Proposals and reasons: docs/SWING_BOOK.md.",
+  "limits": {
+    "capital": null,
+    "max_positions": null,
+    "risk_per_trade_pct": null,
+    "max_open_risk_pct": null,
+    "gap_pct": null,
+    "max_gap_loss_per_stock_pct": null,
+    "max_gap_loss_total_pct": null,
+    "max_exposure_pct": null
+  },
+  "close_tolerance_pct": 1.0,
+  "delivery_costs": [
+    {
+      "effective_from": "2026-04-01",
+      "effective_to": null,
+      "brokerage_per_order": 20.0,
+      "stt_pct": 0.1,
+      "stamp_duty_buy_pct": 0.015,
+      "exchange_txn_pct": 0.00307,
+      "ipft_pct": 0.0001,
+      "sebi_fee_pct": 0.0001,
+      "depository_per_stock_per_sell_day": 20.0,
+      "gst_pct": 18.0,
+      "verified": false,
+      "source": "https://upstox.com/brokerage-charges/ read 2026-12-29. The page gives two different IPFT figures; the higher one is used. GST is also applied to the SEBI fee (not stated on the page; the higher reading). Not checked against a contract note."
+    }
+  ]
+}

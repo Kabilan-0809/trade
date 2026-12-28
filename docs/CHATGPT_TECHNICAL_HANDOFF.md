@@ -1,5 +1,9 @@
 # Technical handoff: NSE paper-trading agent
 
+> **Update 2026-12-29.** R1 is decided: the user replaced D7 with **D19**. Claude is the autonomous paper trader and
+> Python enforces limits and executes. The first version is built and tested offline only (`docs/AI_DESK.md`,
+> `SYSTEM_CAPABILITIES.md` 10.14). Text below that says D7 applies or that this is undecided is history.
+
 Prepared 2026-12-28 (IST) for architecture planning in ChatGPT. This is an assessment only: no trading logic was
 changed and nothing new was built.
 

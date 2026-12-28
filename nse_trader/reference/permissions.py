@@ -15,7 +15,8 @@ the file. A missing file is an empty registry: nothing is permitted.
         "coverage_from": "YYYY-MM-DD" | null,          # data dates covered
         "coverage_to": "YYYY-MM-DD" | null,            #   (null: not limited)
         "uses": {"automated_retrieval": bool, "local_storage": bool,
-                 "personal_backtesting": bool, "redistribution": bool},
+                 "personal_backtesting": bool, "redistribution": bool,
+                 "paper_trading": bool (optional; absent = false)},
         "post_expiry_use": {"local_storage": bool | null,
                             "personal_backtesting": bool | null,
                             "redistribution": bool | null},
@@ -53,6 +54,7 @@ from ..clock import IST
 
 FORMAT = 1
 USES = ("automated_retrieval", "local_storage", "personal_backtesting", "redistribution")
+OPTIONAL_USES = ("paper_trading",)      # absent = not permitted; NSE's terms name "virtual trading or simulation"
 POST_EXPIRY_USES = ("local_storage", "personal_backtesting", "redistribution")
 BASES = ("written_permission", "licence", "vendor_licence")
 EVIDENCE_KINDS = ("email", "letter", "licence_agreement", "other")
@@ -125,7 +127,7 @@ def validate_record(r, base: Path) -> dict:
     if cov_from and cov_to and cov_from > cov_to:
         raise ValueError("coverage_from is after coverage_to")
     uses = r["uses"]
-    if not isinstance(uses, dict) or set(uses) != set(USES) or \
+    if not isinstance(uses, dict) or set(uses) - set(OPTIONAL_USES) != set(USES) or \
             not all(v is True or v is False for v in uses.values()):
         raise ValueError(f"uses must have exactly {list(USES)}, each true or false")
     pe = r["post_expiry_use"]
@@ -207,7 +209,7 @@ class Registry:
                 data_date: date | None = None, acquired_at: datetime | None = None) -> tuple[bool, str]:
         """(permitted, reason). `now` is the real decision time (for a replay,
         the wall clock, not the replay's --now)."""
-        if use not in USES:
+        if use not in USES + OPTIONAL_USES:
             raise ValueError(f"unknown use {use!r}")
         if not permission_id:
             return False, "no permission recorded for this source"
@@ -226,12 +228,12 @@ class Registry:
         if today < p["valid_from"]:
             return False, f"permission {permission_id!r} is not valid until {p['valid_from']}"
         expired = p["expires_on"] is not None and today > p["expires_on"]
-        if not r["uses"][use]:
+        if not r["uses"].get(use, False):
             return False, f"permission {permission_id!r} does not allow {use}"
         if not expired:
             return True, f"permitted by {permission_id!r}"
-        if use == "automated_retrieval":
-            return False, f"permission {permission_id!r} expired on {p['expires_on']}; no retrieval"
+        if use == "automated_retrieval" or use in OPTIONAL_USES:
+            return False, f"permission {permission_id!r} expired on {p['expires_on']}; no {use.replace('_', ' ')}"
         if acquired_at is None:
             return False, f"permission {permission_id!r} expired; acquisition time unknown"
         acq = acquired_at.astimezone(IST).date()

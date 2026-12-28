@@ -1,5 +1,7 @@
 # Paper-trading engine: design (architecture approved, not implemented)
 
+> 2026-12-29: decision-making changed. D19 replaces D7: Claude is the paper trader (`docs/AI_DESK.md`).
+
 Status: **design only. Nothing in this document is implemented.** No code,
 configuration, approval or runtime state described here exists yet.
 - 2026-12-15: first draft.
@@ -582,19 +584,10 @@ AI Control Centre (Claude Code, attended, at a 5-15 minute cadence; a skill
 `.claude/skills/paper-session/`):
 - Each tick: `status` → `paper status` → `paper journal --since <last seq>` →
   short summary for the user (what happened, which rejections, any faults).
-- Claude **may**: explain decisions, spot anomalies, create `runtime/KILL`
-  with a reason, write a labelled note to the journal (`paper note`), prepare
-  the end-of-day review.
-- Claude **may not**: approve or switch modes, arm, veto or size trades, change
-  configs or limits, delete KILL, or edit runtime state. Its notes are never
-  read by the engine's decision path.
-- **D7 (approved).** There is no per-trade human or Claude approval. The
-  strategy rules decide trades autonomously inside the engine, so paper tests
-  exactly the rules that were backtested. ARCHITECTURE.md section 2 ("Claude
-  arms trade intents") does not apply to the rules-based baseline strategies
-  in paper mode; see ARCHITECTURE.md 3g. Explicit human approval is still
-  required to activate a mode (D1). A Claude-in-the-loop variant would be a
-  separate, labelled experiment needing its own decision.
+- **Superseded 2026-12-29 by D19** (`docs/AI_DESK.md`): Claude makes the trading decisions in paper mode and the
+  engine executes them within its limits. D7 (strategy rules decide, Claude only supervises) no longer applies.
+- Claude still **may not**: activate a mode, change configs or limits, loosen a stop, delete KILL, or edit runtime
+  state. Explicit human approval is still required to activate a mode (D1).
 
 ### 5.12 Pre-open preparation, end-of-day reconciliation and reporting
 
@@ -948,7 +941,7 @@ momentum investigation (project dependency at the top) to be reviewed.**
 | D4 | Option 1: achievable post-signal execution using bid/ask, the processing delay and adverse slippage. An already-passed candle open is never used. New spec `execution@3`; `execution@2` unchanged | **Approved** 2026-12-15. Renumbered: implemented as `execution@4`, superseded by `execution@5` (see the 5.6 note) |
 | D5 | Long-only paper trading initially | **Approved** 2026-12-15 |
 | D6 | Separate flatten-all control for paper positions; never invokes real broker order routes | **Approved** 2026-12-15 |
-| D7 | No per-trade human approval; strategy rules decide trades autonomously; explicit human approval still required to activate a mode | **Approved** 2026-12-15 |
+| D7 | **Superseded by D19 (2026-12-29).** No per-trade human approval; strategy rules decide trades autonomously; explicit human approval still required to activate a mode | **Approved** 2026-12-15 |
 | D8 | Safety limits S1-S10 (fail closed, entry blocks only, safe operations always continue) and performance objectives O1-O12, as in section 8 | **Approved with the user's modifications** 2026-12-15. The user modified S2, S3, S6, S8, S9 and S10, and clarified O8, O10 and O11 |
 | D9 | Pinned `websockets` + `protobuf` with reproducible version locking (hash-checked lock file) and integrity checks | **Approved** 2026-12-15 |
 | D10 (was Q1) | Stops and targets: live price-crossing detection, then execution at the next qualifying quote (S3) | **Approved** 2026-12-15 (5.8) |

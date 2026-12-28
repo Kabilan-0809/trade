@@ -210,7 +210,8 @@ Everything below is **DESIGN ONLY**: approved 2026-12-15, nothing built.
 - **D4.** Achievable quote-based fills.
 - **D5.** Long-only.
 - **D6.** Flatten-all.
-- **D7.** No per-trade approval.
+- **D7.** No per-trade approval. Replaced 2026-12-29 by D19: Claude decides, Python limits and executes
+  (`docs/AI_DESK.md`).
 - **D8.** Limits S1-S10 and objectives O1-O12 (values approved). They
   are not written yet: `config/paper/thresholds.v1.json` does not exist.
 - **D9.** Pinned `websockets` + `protobuf`.

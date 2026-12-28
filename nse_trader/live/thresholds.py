@@ -164,7 +164,59 @@ def validate_safety(doc: dict) -> None:
         raise PaperConfigError("paper_safety: every fault class is an emergency (no contained faults)")
 
 
-VALIDATORS = {"paper_thresholds": validate_thresholds, "paper_subscriptions": validate_subscriptions,
+def _leaves(doc: dict, prefix: str) -> list[str]:
+    return [x for k, v in doc.items() for x in (_leaves(v, f"{prefix}.{k}") if isinstance(v, dict) else [f"{prefix}.{k}"])]
+
+
+def validate_ai_desk(doc: dict) -> None:
+    """ai_desk (D19). Limits must be present and sane; the swing book cannot be enabled before it is built."""
+    if doc.get("kind") != "ai_desk" or doc.get("status") != "paper_only":
+        raise PaperConfigError("not a paper-only ai_desk file")
+    b = _get(doc, ("books", "intraday"))
+    for f in ("entry_start", "entry_cutoff", "square_off"):
+        if not re.fullmatch(r"\d\d:\d\d", str(b.get(f))):
+            raise PaperConfigError(f"books.intraday.{f} must be HH:MM")
+    if not "09:15" < b["entry_start"] < b["entry_cutoff"] < b["square_off"] < "15:30":
+        raise PaperConfigError("books.intraday: 09:15 < entry_start < entry_cutoff < square_off < 15:30")
+    for f in ("max_entries_per_day", "max_entries_per_symbol_per_day", "plan_expiry_max_minutes",
+              "evidence_max_age_minutes"):
+        _positive(doc, f"books.intraday.{f}")
+        if _get(doc, ("books", "intraday", f)) != int(_get(doc, ("books", "intraday", f))):
+            raise PaperConfigError(f"books.intraday.{f} must be a whole number")
+    _positive(doc, "live_window_minutes")
+    if doc["version"] > 1:
+        for f in ("eligibility.circuit_room_pct", "eligibility.surveillance.min_universe_coverage_pct",
+                  *(p for p in _leaves(doc["radar"], "radar"))):
+            _positive(doc, f)
+        pid = _get(doc, ("eligibility", "surveillance", "permission_id"))
+        if pid is not None and not isinstance(pid, str):
+            raise PaperConfigError("eligibility.surveillance.permission_id must be text or null")
+        prov = doc.get("provisional")
+        want = {f"books.intraday.{f}" for f in ("max_entries_per_day", "max_entries_per_symbol_per_day",
+                                               "plan_expiry_max_minutes", "evidence_max_age_minutes")}
+        if not isinstance(prov, dict) or not want | set(_leaves(doc["radar"], "radar")) <= set(prov):
+            raise PaperConfigError("every provisional value needs its reason in 'provisional'")
+    if _get(doc, ("books", "swing", "enabled")) is not False:
+        raise PaperConfigError("the swing book is not implemented and cannot be enabled")
+
+
+def validate_swing_book(doc: dict) -> None:
+    """swing_book: separate from the intraday desk. It cannot be enabled before execution is built."""
+    if doc.get("kind") != "swing_book" or doc.get("status") != "paper_only" or doc.get("enabled") is not False:
+        raise PaperConfigError("swing_book must be paper_only and disabled: its execution is not built")
+    for f in ("capital", "max_positions", "risk_per_trade_pct", "max_open_risk_pct", "gap_pct",
+              "max_gap_loss_per_stock_pct", "max_gap_loss_total_pct", "max_exposure_pct"):
+        _positive(doc, f"limits.{f}", allow_null=True)
+    _positive(doc, "close_tolerance_pct")
+    if not doc.get("delivery_costs"):
+        raise PaperConfigError("swing_book needs delivery costs")
+    for r in doc["delivery_costs"]:
+        for f in ("brokerage_per_order", "stt_pct", "stamp_duty_buy_pct", "exchange_txn_pct", "ipft_pct", "sebi_fee_pct",
+                  "depository_per_stock_per_sell_day", "gst_pct"):
+            _positive(r, f)
+
+
+VALIDATORS = {"ai_desk": validate_ai_desk, "swing_book": validate_swing_book, "paper_thresholds": validate_thresholds, "paper_subscriptions": validate_subscriptions,
               "paper_protection": validate_protection, "paper_safety": validate_safety}
 
 
@@ -193,6 +245,45 @@ def load(folder: Path, ident: str, version: int) -> dict:
     if want != h:
         raise PaperConfigError(f"{ref} changed after locking (sha {h[:12]} != lock {want[:12]}); refused")
     return {"doc": doc, "sha256": h, "ref": ref}
+
+
+def load_current(folder: Path, ident: str) -> dict:
+    """The version named under "current" in the lock file (only configurations the user changes routinely have one)."""
+    try:
+        v = json.loads((Path(folder) / LOCK_NAME).read_text(encoding="utf-8"))["current"][ident]
+    except (OSError, ValueError, KeyError, TypeError):
+        raise PaperConfigError(f"{LOCK_NAME}: no current version of {ident}") from None
+    return load(folder, ident, v)
+
+
+def new_version(folder: Path, ident: str, changes: dict[str, object], reason: str, at: str) -> dict:
+    """Write <ident>.v<N+1>.json with `changes` ({"a.b.c": value}, existing values only), lock it and make it current.
+    Old versions stay, so every session's recorded hash remains traceable."""
+    folder = Path(folder)
+    if not changes or not reason.strip():
+        raise PaperConfigError("a change needs at least one PATH=VALUE and a reason")
+    doc = json.loads(json.dumps(load_current(folder, ident)["doc"]))
+    lock = json.loads((folder / LOCK_NAME).read_text(encoding="utf-8"))
+    log = []
+    for path, v in changes.items():
+        *up, leaf = path.split(".")
+        cur = _get(doc, tuple(up)) if up else doc
+        if not isinstance(cur, dict) or leaf not in cur or isinstance(cur[leaf], (dict, list)):
+            raise PaperConfigError(f"{path} is not a single existing value")
+        log.append({"path": path, "from": cur[leaf], "to": v})
+        cur[leaf] = v
+    doc["version"] = 1 + max(int(k.split("@")[1]) for k in lock["files"] if k.split("@")[0] == ident)
+    doc["change"] = {"at": at, "by": "user", "reason": reason, "values": log}
+    VALIDATORS[doc["kind"]](doc)
+    out = folder / f"{ident}.v{doc['version']}.json"
+    with open(out, "x", encoding="utf-8", newline="\n") as fh:
+        json.dump(doc, fh, indent=2, ensure_ascii=False)
+    lock["files"][f"{ident}@{doc['version']}"] = spec_hash(doc)
+    lock.setdefault("current", {})[ident] = doc["version"]
+    tmp = folder / (LOCK_NAME + ".tmp")
+    tmp.write_text(json.dumps(lock, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(folder / LOCK_NAME)
+    return load_current(folder, ident)
 
 
 def files(folder: Path) -> dict[str, Path]:
