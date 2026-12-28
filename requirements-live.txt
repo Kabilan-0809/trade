@@ -1,0 +1,11 @@
+# P3 live market-data feed only (Upstox WebSocket V3). Not needed for the offline test suite or backtests.
+# Install: python -m pip install --require-hashes -r requirements-live.txt
+# Versions are those already present on the development machine (2026-12-22); hashes from PyPI.
+websockets==15.0.1 \
+    --hash=sha256:27ccee0071a0e75d22cb35849b1db43f2ecd3e161041ac1ee9d2352ddf72f065 \
+    --hash=sha256:f7a866fbc1e97b5c617ee4116daaa09b722101d4a3c170c787450ba409f9736f \
+    --hash=sha256:82544de02076bafba038ce055ee6412d68da13ab47f0c60cab827346de828dee
+protobuf==5.29.5 \
+    --hash=sha256:3f76e3a3675b4a4d867b52e4a5f5b78a2ef9565549d4037e06cf7b0942b1d3fc \
+    --hash=sha256:6cf42630262c59b2d8de33954443d94b746c952b01434fc58a417fdbd2e84bd5 \
+    --hash=sha256:bc1463bafd4b0929216c35f437a8e28731a2b7fe3d98bb77a600efced5a15c84

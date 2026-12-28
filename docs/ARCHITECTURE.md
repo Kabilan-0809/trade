@@ -106,8 +106,11 @@ Rejected alternatives:
   checks, rate limiting. Nothing outside `nse_trader/brokers/<broker>/` may
   depend on a broker's payload formats.
 - `nse_trader/brokers/upstox/` implements it over REST, stdlib only.
-- Credentials: environment variables only (`UPSTOX_ACCESS_TOKEN`). Tokens
-  expire daily at 03:30 IST, so a fresh token is part of each day's start-up.
+- Credentials: environment variables only (`UPSTOX_ACCESS_TOKEN`). The
+  token type is declared by the user (`UPSTOX_TOKEN_TYPE`), never inferred.
+  STANDARD (default) expires daily at 03:30 IST, so a fresh token is part of
+  each day's start-up. ANALYTICS (one year, read-only) reports its declared
+  expiry date, or UNKNOWN. Rules: `brokers/upstox/token.py`.
 - Streaming (Market Data Feed V3) is protobuf over WebSocket and needs new
   dependencies. It will be added as a second transport behind the same
   interface, owned by the engine process (only 2 connections per user).
@@ -484,7 +487,8 @@ Stage 1.1 additions (2026-12-03):
   - **Throttle** at 80 % of Upstox's binding 2,000-per-30-minute limit
     (10/s, 250/min, 1,600/30 min); bounded exponential backoff (2, 4, 8, 16 s,
     5 attempts); stop on token or static-IP errors, after 5 consecutive
-    failures, or 10 minutes before the token's 03:30 IST expiry. One request
+    failures, or 10 minutes before the token's expiry (STANDARD 03:30 IST;
+    ANALYTICS only when its expiry date is declared). One request
     is prefetched while the previous unit is stored (one fetch thread).
   - **Anomalies are data, not code**: `config/data_anomalies.json` holds
     quarantines (VEDL daily, DRREDDY 2024-10-17), identity validity
@@ -861,16 +865,124 @@ Decisions (user, 2026-12-15):
 | D10 | Stops and targets: live price-crossing detection (long stop: a live trade price at or below the stop; long target: a live trade price above the target), then execution at the next qualifying quote (S3) as a market-type paper order. An exit is never abandoned: a rejected fill retries on the next qualifying quote. |
 | D11 | Outages: fills are never invented. Signals inside the outage are recorded as missed. Exits that became due execute at the first qualifying quote after recovery. The outage gap and any additional loss versus the due level are recorded. The outage period is reconciled post-market and reported separately, never changing the book. |
 | D12 | Long positions are valued at the best bid. If no valid bid is available: a conservative fallback, the position marked `valuation_uncertain` (which raises an entry block), and an old last-traded price never treated as executable. Superseded in detail by D13. |
-| D13 | Valuation ladder for open longs: (1) a fresh valid best bid; (2) otherwise the lower of the last valid bid and the last trade, less conservative slippage, only within a maximum-age policy; (3) otherwise the last trade less a separately configured conservative haircut; (4) otherwise UNVALUED with an urgent risk alert. All fallback valuations are marked uncertain, and their source timestamps and calculation method are journalled. Fallbacks are never executable prices. New entries are blocked while any valuation is uncertain. Parameter values (maximum bid and trade age, haircut, unvalued escalation) are open and unset (design doc Q15). |
+| D13 | **Superseded 2026-12-22 by B2 (paper_safety@3): VALUED from a fresh valid bid, otherwise UNVALUED; no fallbacks, no escalation.** Original: Valuation ladder for open longs: (1) a fresh valid best bid; (2) otherwise the lower of the last valid bid and the last trade, less conservative slippage, only within a maximum-age policy; (3) otherwise the last trade less a separately configured conservative haircut; (4) otherwise UNVALUED with an urgent risk alert. All fallback valuations are marked uncertain, and their source timestamps and calculation method are journalled. Fallbacks are never executable prices. New entries are blocked while any valuation is uncertain. Parameter values (maximum bid and trade age, haircut, unvalued escalation) are open and unset (design doc Q15). |
 | D14 | Scope restated: NSE cash equities only. F&O instruments, data, ban lists and F&O-specific restrictions are out of scope and are not a cash-equity readiness dependency; F&O circuit-limit uncertainty does not block otherwise eligible cash-equity instruments. Each instrument still passes the existing cash-market eligibility checks, including the unchanged per-instrument `circuit` check. Ordinary fixed price bands and the dynamic operating range of securities with derivatives are distinct. Per the user, that range starts at 10 % of the previous close and may be flexed intraday; this is to be confirmed against NSE's circular. A starting range is never assumed valid after a flex. What Upstox exposes, how often it updates, and whether it is current, is open (design doc Q9). Eligibility is not loosened until verified. The existing code is unchanged, and the live-scan block still names B1 until an approved implementation changes it. |
-| D15 | Critical system faults (design doc 5.13). Failure of the protective engine, exit processing, position-state integrity, critical risk monitoring, fault recording or the watchdog is a critical system fault, detected by the engine and by an independent watchdog process. It triggers immediate alerting, a sticky `runtime/CRITICAL_FAULT` marker, a persistent fault record independent of the journal, and an emergency recovery policy. Recovery uses a user-run `paper recover` in an interactive terminal and a new mode approval, with no automatic return to trading. Protective operations are never reported as running when their health cannot be verified. Refined by D16-D18. Thresholds and mechanisms are open (design doc Q16, Q17, Q20, Q21). |
-| D16 | Fault containment. After a contained fault (fault recording or a monitoring layer), protective exit management continues only while exit processing and position integrity are each independently verified healthy. If exit processing, position integrity or risk monitoring cannot be trusted, the system enters the emergency state: no automated trading actions (no orders, no flatten), positions declared UNPROTECTED, in-flight exits UNKNOWN until reconciled. Positions are never flattened automatically merely because an unrelated protective component failed. Fills are never invented and exits never assumed. |
+| D15 | **Amended 2026-12-22 by B1 (paper_safety@3): detection is in-process only; no watchdog exists and hung-process detection is not claimed.** Original: Critical system faults (design doc 5.13). Failure of the protective engine, exit processing, position-state integrity, critical risk monitoring, fault recording or the watchdog is a critical system fault, detected by the engine and by an independent watchdog process. It triggers immediate alerting, a sticky `runtime/CRITICAL_FAULT` marker, a persistent fault record independent of the journal, and an emergency recovery policy. Recovery uses a user-run `paper recover` in an interactive terminal and a new mode approval, with no automatic return to trading. Protective operations are never reported as running when their health cannot be verified. Refined by D16-D18. Thresholds and mechanisms are open (design doc Q16, Q17, Q20, Q21). |
+| D16 | **Superseded 2026-12-22 by B1: every fault class F1-F5 is an emergency; there are no contained faults.** Original: Fault containment. After a contained fault (fault recording or a monitoring layer), protective exit management continues only while exit processing and position integrity are each independently verified healthy. If exit processing, position integrity or risk monitoring cannot be trusted, the system enters the emergency state: no automated trading actions (no orders, no flatten), positions declared UNPROTECTED, in-flight exits UNKNOWN until reconciled. Positions are never flattened automatically merely because an unrelated protective component failed. Fills are never invented and exits never assumed. |
 | D17 | Recovery. Explicit terminal recovery (`paper recover`) with integrity checks and reconciliation may restore protective management only. New entries stay blocked for the rest of that trading session, and entry permission is never restored automatically. Later sessions need a cleared `CRITICAL_FAULT` marker and a new mode approval. |
-| D18 | Monitoring independence. Three layers: the engine heartbeat with per-subsystem timestamps, an independent watchdog process, and an operating-system-level supervisor that checks both (mechanism open, Q20). Protection status is computed by readers from the heartbeats, and a stale watchdog or supervisor never leaves it PROTECTED. An independent alert path that does not depend on `runtime/` or primary storage exists for journal or storage failures (mechanisms open, Q21). A fault counts as recorded only after a verified durable write (fsync and read-back SHA); otherwise alerts state that it was not durably recorded. |
+| D18 | **Superseded 2026-12-22 by B1 (monitoring layers) and B3 (acknowledgement): one in-process HEALTHY / DEGRADED / EMERGENCY state; `paper acknowledge` deletes the marker after a durable, verified acknowledgement.** Original: Monitoring independence. Three layers: the engine heartbeat with per-subsystem timestamps, an independent watchdog process, and an operating-system-level supervisor that checks both (mechanism open, Q20). Protection status is computed by readers from the heartbeats, and a stale watchdog or supervisor never leaves it PROTECTED. An independent alert path that does not depend on `runtime/` or primary storage exists for journal or storage failures (mechanisms open, Q21). A fault counts as recorded only after a verified durable write (fsync and read-back SHA); otherwise alerts state that it was not durably recorded. |
 
 **Numbering note (2026-12-18).** The user's LSRR v1 approval (3h) assigns `execution@3` to the
 historical "first open strictly after the decision" convention. The quote-based paper execution of
 D4 will therefore be a later version (expected `execution@4`); D4's decision itself is unchanged.
+
+**Live paper-trading decisions U1-U4 (user, 2026-12-20; plan `docs/LIVE_PAPER_TRADING_PLAN.md`).**
+
+| ID | Decision |
+| --- | --- |
+| U1 | Subscriptions: **Full mode for the entire tradable universe**; LTPC only for watch-only / display instruments, which can never be traded. A two-stage LTPC → Full promotion is not used for tradable instruments, because LTPC cannot build validated candles and D2 forbids filling pre-promotion minutes from REST. |
+| U2 | Long eligibility stays **fail closed** in paper mode until reliable live surveillance and suspension evidence exists (no such source today, so every paper long is rejected). Mode B records every rejected signal with its reasons. |
+| U3 | The D4 paper execution becomes a new locked spec **`execution@4`**, and a new **`lsrr@3`** that differs from `lsrr@2` **only** in `requires_execution` (`execution@4`). `lsrr@2` and `execution@3` stay unchanged. |
+| U4 | LSRR v2 is approved for **Mode B (live observation) only**. No Mode C exception (it has not passed the phase gate). |
+| U6 | Paper slippage (Q8): **live bid/ask spread plus an additional 1 bps per side**. A buy fills at the best ask, a sell at the best bid of an S3-qualifying quote, each moved adversely by `additional_slippage.bps_per_side` (1.0) in `execution@4`. The spread cost and the additional slippage are recorded separately per fill. The 1 bps is an unverified assumption; changing it needs a new execution version. Historical execution models (`execution@1-3`) and existing strategy configurations are unchanged. |
+
+U6 approved 2026-12-20 (row above). U5 and Q7 approved 2026-12-20 (below). U7-U14 are open (plan section 10).
+
+| id | decision (user, 2026-12-20) |
+| --- | --- |
+| U5 | Paper trailing stop: the unchanged `lsrr.update_stop` over final 1-minute candles with volume > 0; entry minute excluded unconditionally; a new stop is active only once its source candle is final, never retroactively; live LTP crossings trigger; exits fill at the first S3-qualifying quote (bid/ask + 1 bps); missing or rejected quotes never fill, exits retry; unresolved at session end. **S11:** 3 consecutive expired 5 s exit attempts raise an urgent alert and block new entries (not cleared automatically; rest of session), protective exits continue, no automatic flatten. S11 supplements the D8 limits S1-S10, which are unchanged. Versioned as `config/paper/paper_protection.v1.json` (locked in `paper.lock.json`). |
+| Q7 | Depth-aware partial fills: at most 50 % of displayed depth per consumed level; entries best ask only; exits bid levels 1-5, 1 bps against the trader per level; a snapshot's level is never consumed twice by one parent order; the existing 10 % participation cap applies cumulatively per stock per minute; entries retry for the S5 60 s window, then the remainder is cancelled; exits stay pending until filled or session end; risk re-checked before every further entry fill. Charges are per parent order (brokerage minimum once; turnover charges on cumulative filled turnover). |
+
+Versioning: `execution@5` (Q7 model, `protective_stop_policy: paper_protection@1`) and `lsrr@4` (= `lsrr@2`
+rules, `requires_execution: execution@5`) are locked. `execution@4` and `lsrr@3` stay byte-identical, locked
+and unused. The lock's `current` is unchanged. `run_record.identity` names the exact strategy, execution,
+protective-policy, threshold and subscription versions and SHA-256s; a Mode C identity for LSRR is refused (U4).
+Implementation: `execution/depth_fills.py`, `live/paper_orders.py`, `live/protection.py`, `live/run_record.py`
+(pure; no runner yet).
+
+P4 offline integration (2026-12-21):
+- **Shared depth accounting (Q7 correction, user 2026-12-21).** Consumption is aggregated across all paper
+  orders, per instrument, snapshot, side and level, and is capped at 50 % of each displayed level. A new
+  snapshot is a new observation.
+- **`live/session.py`** is the session core. The shadow incremental simulator supplies decisions only; paper
+  fills, the book and risk are separate. Trailing-stop updates also update the book stop, so open risk uses the
+  live stop. S11 is cleared only by `prepare_session` after fresh checks.
+- **Run identity Mode A** covers synthetic or recorded replay with paper fills; U4 applies to B and C only.
+- **`live/replay.py`** reconstructs the session from the journal alone. **`live/reconcile.py`** classifies
+  live-vs-historical stop differences, which are never forced to match.
+
+P5 session safety and recovery (2026-12-21; user decisions recorded the same day):
+- **`paper_safety`** is the versioned, hash-locked session safety policy (v1 superseded by v2 and removed
+  2026-12-22; v2 superseded by v3 and removed the same day; neither was used by a run). The lock file's
+  SHA-256 is the integrity check; the validator checks only shape.
+- **Open values** (Q15, Q17) were null and blocked every entry; B1 / B2 (2026-12-22) removed them.
+- **Restart = D17 strict.** A process restart is an F1 critical fault. Recovery restores protective management
+  only, after the checkpoint matches journal-only replay (paper_safety@3: no monitoring chain). New entries
+  stay blocked for the rest of the session. This resolves the S7 versus D17 conflict in favour of D17.
+- **Carry-over.** An UNRESOLVED position is exited the next session at the first qualifying quote. Entries stay
+  blocked until it is flat and reconciled, and S11 cannot clear while it exists.
+- **S11** clears only in next-session preparation, after every required check in the config passes.
+- **Structure.** Decisions about faults are pure (`live/faults.py`), and the session applies them. Fault
+  records and the marker are written independently of the journal. Alert sinks are injectable until Q21 is
+  decided.
+
+paper_safety@2 (P5 review decisions, user 2026-12-22):
+- **Four carry states** (`live/carry.py`): CARRIED_RECONCILED, EXIT_OUTSTANDING, UNCERTAIN and INCONSISTENT,
+  decided from the final checkpoint and journal-only replay. Valuation status is kept separate from position
+  integrity.
+- **Exits closed at session end are known.** An exit closed as `unresolved` is a terminal state. Its remainder
+  is carried, and the next exit names it (`replaces_order_id`).
+- **Blocked states never resolve themselves.** They block entries regardless of S11, get no automatic exit and
+  are skipped by FLATTEN. They are inherited until the user accepts the position in a verified review report.
+  Only UNCERTAIN and EXIT_OUTSTANDING can be accepted, at journal values.
+- **CARRY_OVER** cleared only under PROTECTED (superseded by paper_safety@3: flat and reconciled).
+- **Fault acknowledgement (D18)** lives in `live/fault_ack.py`:
+  - review reports and acknowledgements are SHA-verified files;
+  - the marker is deleted only by the user;
+  - preparation and every session start fail closed on unacknowledged faults or marker inconsistencies.
+- **CLI.** `paper status`, `paper review` and `paper acknowledge` were offline commands (merged by B3).
+
+paper_safety@3 (simplification decisions B1-B4, user 2026-12-22):
+- **B1 health state.** One in-process state: HEALTHY, DEGRADED (named entry blocks) or EMERGENCY (any F1-F5
+  fault). The watchdog / supervisor design, the eight Q17 thresholds, contained F5/F6 faults and the
+  `monitor` / `monitoring` / `verifier` inputs are removed. Nothing detects a hung process while it runs; a dead
+  process is seen at the next start (F1 record, D17 restart). D17 recovery needs the operator and clean
+  journal reconciliation. CARRY_OVER clears when the carried positions are flat and reconcile with the journal.
+- **B2 valuation.** VALUED from a fresh S3-valid best bid, otherwise UNVALUED: entries blocked (VALUATION),
+  daily loss UNKNOWN (DAILY_LOSS_UNKNOWN), exits continue and a pending exit waits for a qualifying quote. No
+  fallbacks, no Q15 values, no F4 escalation.
+- **B3 acknowledgement.** One interactive `paper acknowledge`: verify fault records, journals, earlier
+  acknowledgements and the marker (any problem refuses and keeps the marker; an unverifiable fault record is
+  never acknowledged); show the report; typed confirmation; write the report and the acknowledgement (atomic,
+  fsync, SHA, read back; operator = OS user where available, and time); re-verify; then delete the marker. Any
+  failure keeps entries blocked. Carry acceptance is `paper acknowledge --accept`.
+- **B4 reconciliation.** `session_report.report` is a minimal after-close integrity report built on the same
+  journal reconciliation used by D17 and CARRY_OVER (`PaperSession._reconcile_with_journal`); the stop-model
+  comparison is a separate function (`stop_model_differences`). `live/reconcile.py` is unchanged.
+- **Kept separate (B5):** the four paper config files.
+
+paper_safety@4 (B6 option a, user 2026-12-22; v3 removed, never used by a run):
+- A CARRIED_RECONCILED position's protective stop is active from the first grid minute (pre-open prints are
+  ignored). Protective risk takes priority: a trigger starts the ordinary stop exit at once (ordinary reason,
+  carry context in its label).
+- The scheduled CARRY_OVER_EXIT starts at the first minute where the existing participation-cap function gives
+  evidence, or at 09:25 IST (injected session time), whichever is first. It only creates the order, with
+  `t_order = now`; the participation, displayed-depth, ledger and S3 rules are unchanged.
+- Any exit started first (stop, FLATTEN, outage) supersedes the scheduled one; there is one exit per position.
+- The waiting state (`carry_pending`) is checkpointed. A checkpoint with a key both waiting and started fails
+  restore (F3). S11 counting is unchanged: it starts when each exit order is created.
+
+Restart feed cutoff (2026-12-22): the recovery time is a hard feed cutoff. Records received before it, and trade,
+depth or provider-minute parts stamped before it, never reach candles, stop triggers, fills or valuation. The whole
+minute covering recovery is UNAVAILABLE (its provider bar is discarded and it is never rebuilt from ticks);
+candles resume at the next complete minute. A quote
+older than the latest one used for its instrument is ignored in any session.
+
+Implementation (2026-12-20): `config/strategies/execution.v4.json` and `lsrr.v3.json` are locked baselines.
+The lock's `current` versions are unchanged (`lsrr@2`, so historical runs still resolve `execution@3`).
+`spec.run_refs` and the bar simulator refuse a quote-based execution spec. `execution@4` fills are priced
+only by `nse_trader/execution/quote_fills.py`, against an S3-qualified quote. Q7 (quantity versus displayed
+depth) remains open and is listed in the spec's `open_items`.
 
 ## 3h. Additive extension for LSRR v1 (approved 2026-12-18, Option A; synthetic tests only)
 
@@ -970,3 +1082,21 @@ operating the live engine themselves). The paper path is fully automatable.
   chosen broker before any live order. Treat as an open item.
 - Costs: brokerage, STT, exchange charges, GST, stamp duty, SEBI fee and
   slippage are large relative to intraday edges. Every backtest includes them.
+
+## P3 live feed (2026-12-22, user-approved scope: observation only)
+
+- Dependencies: `websockets==15.0.1`, `protobuf==5.29.5` (hash-pinned, `requirements-live.txt`), imported only by
+  `nse_trader/brokers/upstox/feed.py`, lazily. The official `MarketDataFeedV3.proto` is SHA-pinned; message classes
+  are built at runtime by a strict loader (no protoc, no generated code); a changed file is refused.
+- Flow: `feed run` -> authorize (single-use URI) -> WebSocket -> protobuf decode -> FeedTick -> existing
+  `MarketState` + `CandleBuilder` -> `runtime/live/feed/` files -> `feed status` -> API -> dashboard. Readers never
+  touch the socket. Nothing else consumes the feed yet.
+- Validation evidence (2026-12-22, preflight fixes): the per-minute health log keeps feed staleness (no message
+  received for 60 s, by receipt time) separate from inactivity (no trade for 60 s, by exchange trade time), so an
+  illiquid stock is never reported as a feed fault. Every `feed run` writes its own `status.json` with `outcome`
+  (completed / interrupted / failed) and `ever_up`, including a startup failure before connecting, and
+  `tools/feed_validation.py` refuses a status file of another day or of a failed, unfinished or never-UP run.
+  The comparison with REST candles reports duplicate REST rows (identical: compared once; conflicting: not
+  compared) and classifies each live minute: final, 15:29 unavailable by design (finalisation needs the next
+  minute's I1 and 15:30 is outside the grid), unavailable while the feed was down, genuinely missing, not observed.
+

@@ -24,19 +24,12 @@ from ...clock import IST
 from ...marketdata.models import Candle, DailyBar, Health, Quote
 from ...marketdata.provider import MarketDataProvider, ProviderError
 from .client import STATIC_IP_REQUIRED, UpstoxClient, path_key
+from .token import token_expiry  # noqa: F401  (re-exported)
 
 MAX_QUOTE_KEYS = 500
 MINUTE_DATA_FLOOR = date(2022, 1, 1)
 DAILY_DATA_FLOOR = date(2000, 1, 1)
 DAILY_WINDOW_DAYS = 3650
-TOKEN_EXPIRY = time(3, 30)
-
-
-def token_expiry(now: datetime) -> datetime:
-    """A token valid now expires at the next 03:30 IST (documented rule)."""
-    now = now.astimezone(IST)
-    t = datetime.combine(now.date(), TOKEN_EXPIRY, IST)
-    return t if now < t else t + timedelta(days=1)
 
 
 def _epoch_ms(value) -> datetime | None:
@@ -110,7 +103,12 @@ class UpstoxMarketData(MarketDataProvider):
         API); account status via the profile endpoint, which an account with a
         static-IP restriction only answers from that IP (UDAPI1221): that case is
         reported as skipped, because market data does not depend on it."""
-        h = Health(self.name, token_expires_at=token_expiry(now))
+        info = self.client.token_info
+        h = Health(self.name, token_expires_at=info.expires_at(now), token_type=info.type,
+                   token_expiry=info.expiry_text(now))
+        problem = info.problem(now)
+        if problem:
+            h.add("token_expiry", False, problem)
         try:
             st = self.client.get("/v2/market/status/NSE") or {}
         except ProviderError as e:

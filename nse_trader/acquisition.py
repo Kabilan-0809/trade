@@ -15,7 +15,7 @@ record and no shard, so it is retried by the next run and never counted.
 
 Fail closed: an authentication or static-IP error stops the run; repeated
 consecutive failures stop it (circuit breaker); a stop time (default: 10
-minutes before the token's 03:30 IST expiry) stops it cleanly between units.
+minutes before a STANDARD token's 03:30 IST expiry; see brokers/upstox/token.py) stops it cleanly between units.
 """
 
 from __future__ import annotations

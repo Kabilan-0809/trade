@@ -57,7 +57,7 @@ export function marketData(state: string, current: string, verification: unknown
   return {
     label: 'LIVE', state, provider: 'upstox', token_present: true,
     current_check: { status: current, checked_at: '2026-12-03T10:00:00+05:30', age_seconds: 12, max_age_seconds: 120,
-                     cached: false, healthy: current === 'healthy', checks: [], token_expires_at: null, errors: [], warnings: [] },
+                     cached: false, healthy: current === 'healthy', checks: [], token_expires_at: null, token_type: 'STANDARD', token_expiry: '2026-12-04T03:30:00+05:30', errors: [], warnings: [] },
     last_successful_check_at: current === 'healthy' ? '2026-12-03T10:00:00+05:30' : null,
     historical_verification: verification, note: '',
   }

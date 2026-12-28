@@ -180,6 +180,9 @@ class Simulator:
         self.common = baselines[refs["common"]]["doc"]
         self.port = baselines[refs["portfolio"]]["doc"]
         self.ex = baselines[refs["execution"]]["doc"]
+        if self.ex.get("entry_fill") == "quote_after_order":
+            raise SimulatorError(f"{refs['execution']} is quote-based paper execution: the bar simulator has no "
+                                 "bid/ask and refuses it (use the paper quote-fill path)")
         self.cfg = baselines[refs["simulator"]]["doc"]
         if self.cfg["version"] < SIM_SPEC_MIN_VERSION:
             raise SimulatorError(f"{refs['simulator']} is superseded: its exit fallback filled the remaining quantity "
@@ -307,6 +310,59 @@ class Simulator:
 
     def _plan(self, signal: dict, price: float) -> dict:
         return STRATEGY_MODULES[signal["strategy"]].plan_exits(signal, price)
+
+    # ------------------------------------------------------------------ incremental ingestion (paper, P1)
+
+    def ingest(self, bars: dict, known_at: datetime | None = None) -> dict:
+        """Append newly finalised 1-minute bars (per key, in arrival order) and re-run the unchanged
+        validate_feed over the whole arrival-ordered feed (docs/PAPER_TRADING_DESIGN.md 5.3). No rule changes:
+        streaming a session minute by minute and calling run(until=minute) after each ingest gives the same
+        state as one batch run over the same arrival-ordered feed.
+
+        Guards (fail closed, nothing is repaired):
+        - only keys of this session (SessionData.bars_1m keys) are accepted;
+        - `known_at` (optional): no bar may end after it (a bar is known only once it has ended);
+        - nothing already processed may change: if the new feed alters any valid bar or fault at or before
+          the simulator clock, the call is refused and the state is left untouched (a late or revised bar
+          must be handled before the simulator, as a late / conflicting candle, never retroactively).
+        Returns {"accepted": n, "faults_added": [...]}."""
+        if self.st["status"] == "completed":
+            raise SimulatorError("run completed: no further bars accepted")
+        clock = _dt(self.st["clock"]) if self.st["clock"] else None
+        new = {}
+        for key in sorted(bars):
+            if key not in self.data.bars_1m:
+                raise SimulatorError(f"ingest: {key} is not an instrument of this session")
+            lst = list(bars[key])
+            for b in lst:
+                if not isinstance(b, Candle):
+                    raise SimulatorError(f"ingest: {key}: not a Candle")
+                if known_at is not None and b.start + timedelta(minutes=b.interval_minutes) > known_at:
+                    raise SimulatorError(f"ingest: {key} bar {b.start:%H:%M} ends after known_at {known_at:%H:%M} "
+                                         "(lookahead refused)")
+            if lst:
+                new[key] = lst
+        if not new:
+            return {"accepted": 0, "faults_added": []}
+        merged = SessionData(day=self.data.day, symbols=self.data.symbols, dataset_id=self.data.dataset_id,
+                             history_5m=self.data.history_5m,
+                             bars_1m={k: list(v) + new.get(k, []) for k, v in self.data.bars_1m.items()})
+        good, faults = validate_feed(merged, self.cfg["session_last_bar"])
+        if clock is not None:
+            def past(g):
+                return {k: {m: b for m, b in v.items() if m <= clock} for k, v in g.items()}
+
+            def past_faults(fs):
+                return [f for f in fs if f["minute"] <= clock]
+            if past(good) != past(self.good) or past_faults(faults) != past_faults(self.faults):
+                raise SimulatorError(f"ingest: the new bars would change minutes already processed (clock "
+                                     f"{clock:%H:%M}); refused, nothing retroactive is applied")
+        before = {(f["key"], f["minute"], f["kind"]) for f in self.faults}
+        self.data.bars_1m = merged.bars_1m
+        self.good, self.faults = good, faults
+        self.starts = {k: list(v) for k, v in self.good.items()}
+        added = [f for f in faults if (f["key"], f["minute"], f["kind"]) not in before]
+        return {"accepted": sum(len(v) for v in new.values()), "faults_added": added}
 
     # ------------------------------------------------------------------ run control
 

@@ -183,6 +183,14 @@ describe('System Health: verification vs current health', () => {
     expect(screen.getByRole('region', { name: 'Live verification · historical record' })).toHaveTextContent('passed')
   })
 
+  it('an Analytics Token without a declared date shows expiry UNKNOWN', async () => {
+    const m = marketData('healthy', 'healthy')
+    Object.assign(m.current_check, { token_type: 'ANALYTICS', token_expiry: 'UNKNOWN' })
+    mockApi({ ...base, '/api/system/market-data': m })
+    renderAt(<SystemHealth />)
+    expect(await screen.findByText(/ANALYTICS · expires UNKNOWN/)).toBeInTheDocument()
+  })
+
   it('a stale check is not shown as healthy', async () => {
     mockApi({ ...base, '/api/system/market-data': marketData('stale', 'stale') })
     renderAt(<SystemHealth />)

@@ -13,7 +13,8 @@ description: >-
 # market-data
 
 Run from the project root. Needs `UPSTOX_ACCESS_TOKEN` in the environment
-(the user sets it; never ask for it in chat, never print it).
+(the user sets it; never ask for it in chat, never print it). For a one-year
+Analytics Token the user also sets `UPSTOX_TOKEN_TYPE=ANALYTICS`.
 
 ```
 python -m nse_trader md-health                                   # token + NSE status, exit 1 if unhealthy
@@ -42,8 +43,9 @@ Quote the `--keys` value in PowerShell (it contains `|`).
 ## How to read it
 
 - `md-health` exit 1 or `healthy: false`: stop, report the failing check. A
-  token error usually means the daily 03:30 IST expiry: the user must generate
-  a new token.
+  token error with `token_type` STANDARD usually means the daily 03:30 IST
+  expiry: the user must generate a new token. `token_expiry: UNKNOWN` is normal
+  for ANALYTICS without a declared date; never guess one.
 - `quote` → `freshness.status`: `fresh`, `stale`, `no_timestamp`,
   `market_not_open`. Exit 1 if any quote is stale or missing. Stale = no data.
 - `candles` → only `complete: true` candles count. `freshness.missing_starts`

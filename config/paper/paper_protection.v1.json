@@ -1,0 +1,39 @@
+{
+  "format": 1,
+  "kind": "paper_protection",
+  "id": "paper_protection",
+  "version": 1,
+  "status": "approved",
+  "description": "Paper protective-stop policy v1 (U5 and the S11 exit-attempt alert, user decisions 2026-12-20). The trailing-stop level is the unchanged lsrr.update_stop calculation over FINAL 1-minute candles with volume > 0, excluding the entry minute unconditionally; a new stop becomes active only when its source candle is final (never before the next minute starts) and is never checked retroactively against trades before activation. Stops and targets trigger on live LTP crossings received on a healthy connection; exits fill only at S3-qualifying quotes under the run's execution spec; missing or rejected quotes never produce a fill and exits are retried until filled or session end (then UNRESOLVED).",
+  "trailing_stop": {
+    "calculation": "lsrr.update_stop",
+    "bars": "final_1m_volume_gt_0",
+    "entry_minute": "excluded",
+    "activation": "on_source_candle_final",
+    "retroactive_trigger_check": false,
+    "frozen_after_exit_trigger": true
+  },
+  "triggers": {
+    "stop": "live_ltp_at_or_beyond_stop",
+    "target": "live_ltp_through_target",
+    "require_healthy_connection": true,
+    "trigger_price_is_never_a_fill_price": true
+  },
+  "exit_attempts": {
+    "attempt_window": "paper_thresholds.S3.max_wait_after_order_seconds",
+    "fabricated_fills": false,
+    "abandon": false
+  },
+  "S11": {
+    "consecutive_expired_exit_attempts": 3,
+    "on_breach": [
+      "urgent_alert",
+      "block_new_entries",
+      "continue_protective_exits"
+    ],
+    "auto_flatten": false,
+    "clears": "never_automatically_rest_of_session"
+  },
+  "session_end": "unresolved",
+  "relation_to_D8": "S11 is a new safety limit approved 2026-12-20 (U5 item 8). It supplements the D8 limits S1-S10, which stay unchanged in paper_thresholds@1. Its attempt window is S3's 5 s wait; it never relaxes S1-S10 and never flattens."
+}

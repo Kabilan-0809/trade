@@ -7,6 +7,7 @@ import { Loading } from './components/ui'
 // the table library only with the Scanner.
 const MarketOverview = lazy(() => import('./pages/MarketOverview'))
 const Scanner = lazy(() => import('./pages/Scanner'))
+const LiveFeed = lazy(() => import('./pages/LiveFeed'))
 const StockAnalysis = lazy(() => import('./pages/StockAnalysis'))
 const SystemHealth = lazy(() => import('./pages/SystemHealth'))
 const other = () => import('./pages/Other')
@@ -22,6 +23,7 @@ export function AppRoutes() {
       <Suspense fallback={<Loading what="page" />}>
         <Routes>
           <Route path="/" element={<MarketOverview />} />
+          <Route path="/live" element={<LiveFeed />} />
           <Route path="/scanner" element={<Scanner />} />
           <Route path="/stock" element={<StockAnalysis />} />
           <Route path="/backtest" element={<BacktestingLab />} />

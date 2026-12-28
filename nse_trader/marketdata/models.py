@@ -99,7 +99,9 @@ class Health:
     provider: str
     healthy: bool = True
     checks: list[dict] = field(default_factory=list)
-    token_expires_at: datetime | None = None
+    token_expires_at: datetime | None = None    # exact time, when known
+    token_type: str | None = None
+    token_expiry: str | None = None             # ISO time, date, or "UNKNOWN"
 
     def add(self, name: str, ok: bool, detail: str) -> None:
         self.checks.append({"check": name, "ok": ok, "detail": detail})
@@ -109,4 +111,33 @@ class Health:
         return {
             "provider": self.provider, "healthy": self.healthy,
             "checks": self.checks, "token_expires_at": _iso(self.token_expires_at),
+            "token_type": self.token_type, "token_expiry": self.token_expiry,
         }
+
+
+@dataclass(frozen=True)
+class DepthLevel:
+    """One order-book level from a live feed (price, quantity); prices in INR."""
+    bid_price: float | None
+    bid_qty: int | None
+    ask_price: float | None
+    ask_qty: int | None
+
+
+@dataclass(frozen=True)
+class FeedTick:
+    """One normalised live-feed update for one instrument (broker-neutral; built by brokers/<broker>/feed.py).
+    mode: "ltpc" (ltp, ltt, ltq, cp only) or "full" (adds vtt, depth and the provider's 1-minute candle).
+    t_recv is the local receipt time (IST, offset-corrected by the caller); t_exch fields come from the message.
+    i1: the provider's own 1-minute candle for the minute it names (complete=False: it may still change)."""
+    key: str
+    mode: str
+    t_recv: datetime
+    ltp: float | None = None
+    ltt: datetime | None = None        # last trade time (exchange)
+    ltq: int | None = None             # last trade quantity
+    cp: float | None = None            # previous close as sent by the feed
+    vtt: int | None = None             # cumulative traded volume today (full mode)
+    i1: Candle | None = None
+    depth: tuple = ()                  # tuple[DepthLevel, ...], best level first (full mode)
+    msg_ts: datetime | None = None     # message timestamp (which field dates depth is open question Q14)

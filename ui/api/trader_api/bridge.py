@@ -71,6 +71,7 @@ ALLOWED: dict[str, tuple[frozenset | None, frozenset]] = {
     "qualify": (frozenset({"show"}), frozenset({"--now"})),   # the saved pilot report only; never run
     "acquire": (frozenset({"status"}), frozenset()),          # dataset progress only; never plan/init/run/verify
     "mis": (frozenset({"show"}), frozenset()),                # MIS file freshness only; never refresh
+    "feed": (frozenset({"status"}), frozenset()),             # live feed snapshot only; never run (P3)
     "portfolio": (frozenset({"show"}), frozenset()),          # virtual books, read-only
     "risk": (frozenset({"show"}), frozenset()),               # risk limits / kill switch / usage, read-only
     "simulator": (frozenset({"show"}), frozenset()),          # saved simulator runs, read-only (never runs one)

@@ -122,7 +122,7 @@ export interface MarketDataStatus {
     status: 'healthy' | 'stale' | 'unhealthy' | 'check_failed'
     checked_at: string | null; age_seconds: number | null; max_age_seconds: number; cached: boolean
     healthy: boolean | null; checks: { check: string; ok: boolean; detail: string }[]
-    token_expires_at: string | null; errors: string[]; warnings: string[]
+    token_expires_at: string | null; token_type: string | null; token_expiry: string | null; errors: string[]; warnings: string[]
   }
   last_successful_check_at: string | null
   historical_verification: Verification | null

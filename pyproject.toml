@@ -5,5 +5,9 @@ description = "NSE intraday trading agent: deterministic Python core orchestrate
 requires-python = ">=3.11"
 dependencies = []
 
+[project.optional-dependencies]
+# P3 live feed only; exact pins and hashes in requirements-live.txt
+live = ["websockets==15.0.1", "protobuf==5.29.5"]
+
 [tool.setuptools]
 packages = ["nse_trader", "nse_trader.marketdata", "nse_trader.brokers", "nse_trader.brokers.upstox"]

@@ -18,6 +18,7 @@ from typing import Callable
 from ... import USER_AGENT
 from ...marketdata.provider import ProviderError
 from ...marketdata.ratelimit import Backoff, RateLimiter
+from .token import TokenInfo
 
 BASE_URL = "https://api.upstox.com"
 TOKEN_ENV = "UPSTOX_ACCESS_TOKEN"
@@ -62,10 +63,12 @@ RETRYABLE = {429, 500, 502, 503, 504}
 class UpstoxClient:
     def __init__(self, token: str, transport: Transport = urllib_transport,
                  limiter: RateLimiter | None = None, backoff: Backoff | None = None,
-                 sleep: Callable[[float], None] = time.sleep, timeout: float = 15.0):
+                 sleep: Callable[[float], None] = time.sleep, timeout: float = 15.0,
+                 token_info: TokenInfo | None = None):
         if not token:
             raise MissingCredentials(f"{TOKEN_ENV} is not set")
         self._token = token
+        self.token_info = token_info or TokenInfo()
         self.transport = transport
         self.limiter = limiter or RateLimiter()
         self.backoff = backoff or Backoff()
@@ -75,7 +78,7 @@ class UpstoxClient:
 
     @classmethod
     def from_env(cls, **kwargs) -> "UpstoxClient":
-        return cls(os.environ.get(TOKEN_ENV, "").strip(), **kwargs)
+        return cls(os.environ.get(TOKEN_ENV, "").strip(), token_info=TokenInfo.from_env(), **kwargs)
 
     def get(self, path: str, params: dict | None = None):
         url = BASE_URL + path
@@ -95,9 +98,9 @@ class UpstoxClient:
                 last_error = e
                 continue
             if status in RETRYABLE:
-                last_error = _error_from(status, body)
+                last_error = _error_from(status, body, self.token_info)
                 continue
-            return _parse(status, body)
+            return _parse(status, body, self.token_info)
         raise last_error or ProviderError("request failed")
 
 
@@ -112,7 +115,7 @@ STATIC_IP_REQUIRED = "UDAPI1221"     # observed live 2026-12-03: API allowed onl
 TOKEN_INVALID = "UDAPI100050"
 
 
-def _error_from(status: int, body: bytes) -> ProviderError:
+def _error_from(status: int, body: bytes, info: TokenInfo = TokenInfo()) -> ProviderError:
     doc = _decode(body)
     code, message = None, f"HTTP {status}"
     if isinstance(doc, dict) and doc.get("errors"):
@@ -127,14 +130,14 @@ def _error_from(status: int, body: bytes) -> ProviderError:
         message += (" (account restriction: this API is accepted only from the static IP registered "
                     "with Upstox; the token itself was not rejected)")
     elif code == TOKEN_INVALID or (status == 401 and code is None):
-        message += " (Upstox access tokens expire daily at 03:30 IST; generate a new one)"
+        message += f" ({info.rejected_hint()})"
     if status == 429:
         message += " (rate limited)"
     return ProviderError(f"Upstox: {message}", code=code, status=status)
 
 
-def _parse(status: int, body: bytes):
+def _parse(status: int, body: bytes, info: TokenInfo = TokenInfo()):
     doc = _decode(body)
     if status != 200 or not isinstance(doc, dict) or doc.get("status") != "success":
-        raise _error_from(status, body)
+        raise _error_from(status, body, info)
     return doc.get("data")

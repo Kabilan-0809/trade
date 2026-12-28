@@ -874,12 +874,12 @@ def cmd_acquire(args, now) -> int:
                                       "price_basis": body["price_basis"],
                                       "volume_basis": volume_basis["classification"]}, warnings)
     # run
-    from .brokers.upstox.marketdata import token_expiry
+    from .brokers.upstox.token import TokenInfo
     ds = _dataset(paths, args.version)
     if ds is None:
         return _emit("acquire", now, errors=["no dataset version: run 'acquire init' first"])
     provider = factory.build_provider(md, limits=A.ACQ_LIMITS, backoff=A.ACQ_BACKOFF)
-    stop_at = parse_ist(args.stop_at) if args.stop_at else token_expiry(now_ist()) - timedelta(minutes=10)
+    stop_at = parse_ist(args.stop_at) if args.stop_at else TokenInfo.from_env().stop_at(now_ist())
     symbols = [s.strip().upper() for s in args.symbols.split(",")] if args.symbols else None
     summary = A.run(ds, provider, cal, now_ist, symbols=symbols, max_requests=args.max_requests,
                     stop_at=stop_at)
@@ -925,6 +925,98 @@ def _volume_basis(args, now, paths, members, folder, warnings, md) -> int:
     path = Q.write_report(doc, folder, now, "volume-basis")
     return _emit("acquire", now, {"classification": cls, "events": results, "report_file": _rel(path, paths.root)},
                  warnings)
+
+
+def feed_instruments(paths) -> dict:
+    """The approved Full-mode universe (U1): every mapped universe member plus the three dataset indices."""
+    from . import universe
+    from .acquisition import INDICES
+    snap = universe.load(paths.universe_dir)
+    inst = {i["instrument_key"]: {"symbol": i["symbol"], "kind": "index"} for i in INDICES}
+    for m in snap["members"]:
+        if m.get("instrument_key"):
+            inst[m["instrument_key"]] = {"symbol": m["symbol"], "kind": "equity"}
+    return inst, {"fetched_at": snap["fetched_at"], "count": snap["count"],
+                  "unmapped": [m["symbol"] for m in snap["members"] if not m.get("instrument_key")]}
+
+
+def cmd_feed(args, now) -> int:
+    """Live Upstox V3 market-data feed, observation only (P3): run (network; real clock) | status (read-only)."""
+    from .live import observe as O
+    from .live import thresholds as T
+    paths, settings, snap, warnings = _context(now)
+    out = paths.runtime / "live" / "feed"
+    if args.action == "status":
+        st = O.read_status(out, now)
+        if args.summary:
+            st.pop("rows", None)
+        return _emit("feed", now, st, warnings, exit_code=EXIT_OK if st.get("up") else EXIT_NO)
+    if args.now is not None:
+        return _emit("feed", now, errors=["feed run uses the real IST clock; --now is not accepted"])
+    import asyncio
+    import time as _t
+    from .brokers.upstox import client as UC
+    from .brokers.upstox import feed as F
+    folder = paths.root / "config" / "paper"
+    subs = T.load(folder, "paper_subscriptions", 1)["doc"]
+    safety = T.load(folder, "paper_thresholds", 1)["doc"]["safety"]
+    inst, uni = feed_instruments(paths)
+    if args.limit:
+        eq = sorted(k for k, v in inst.items() if v["kind"] == "equity")[:args.limit]
+        inst = {k: v for k, v in inst.items() if v["kind"] == "index" or k in eq}
+    if len(inst) > subs["max_full_keys"]:
+        return _emit("feed", now, errors=[f"{len(inst)} keys exceed max_full_keys {subs['max_full_keys']}"])
+    obs = O.Observer(instruments=inst, day=now.date(), deadline_seconds=safety["S1"]["candle_final_deadline_seconds"],
+                     out_dir=out, universe=uni)
+    stop_file = out / "STOP"
+    stop_file.unlink(missing_ok=True)
+    try:
+        F.messages()                                    # proto pinned and protobuf present, before connecting
+        client = UC.UpstoxClient.from_env()
+    except ProviderError as e:                          # recorded as this run's failed outcome (never a stale file)
+        obs.finish("failed", F.redact(str(e)), now_ist())
+        return _emit("feed", now_ist(), {"outcome": "failed"}, warnings, [F.redact(str(e))])
+    end = _t.monotonic() + args.minutes * 60 if args.minutes else None
+
+    def stop() -> bool:
+        return (end is not None and _t.monotonic() >= end) or stop_file.exists()
+
+    def on_frame(frame: bytes) -> None:
+        t = now_ist()
+        try:
+            obs.on_decoded(F.decode(frame, t), t)
+        except F.FeedDecodeError:
+            obs.on_decode_error(t)
+
+    async def run() -> None:
+        async def ticker():
+            while True:
+                obs.advance(now_ist())
+                obs.write(now_ist())
+                await asyncio.sleep(1.0)
+        tk = asyncio.create_task(ticker())
+        try:
+            await F.stream(authorize_fn=lambda: F.authorize(client),
+                           connect=lambda u: F.ws_connect(u, ping_interval=safety["S2"]["client_ping_interval_seconds"],
+                                                          ping_timeout=safety["S2"]["pong_timeout_seconds"]),
+                           keys=sorted(inst), on_frame=on_frame, on_state=lambda s, r: obs.on_state(s, r, now_ist()),
+                           stop=stop, backoff=subs["resubscribe_backoff_seconds"],
+                           requests_per_second=subs["max_change_requests_per_second"],
+                           per_request=subs["max_keys_per_request"])
+        finally:
+            tk.cancel()
+
+    errors = []
+    try:
+        asyncio.run(run())
+        obs.finish("completed", None, now_ist())
+    except KeyboardInterrupt:
+        obs.finish("interrupted", "interrupted by the user", now_ist())
+    except F.FeedError as e:
+        errors.append(F.redact(str(e)))
+        obs.finish("failed", F.redact(str(e)), now_ist())
+    body = {k: v for k, v in obs.snapshot(now_ist()).items() if k != "rows"}
+    return _emit("feed", now_ist(), body, warnings + ["observation only: no orders, no paper fills"], errors)
 
 
 def cmd_mis(args, now) -> int:
@@ -1272,6 +1364,66 @@ def cmd_backtest(args, now) -> int:
     return _emit("backtest", now, sd | {"saved": _rel(pth, paths.root)}, warn)
 
 
+
+def _interactive() -> bool:
+    return sys.stdin.isatty() and sys.stdout.isatty()
+
+
+def cmd_paper(args, now) -> int:
+    """Paper-session faults (D17 / D18; paper_safety@3), offline and file based.
+    status: read-only. acknowledge: one user action (interactive terminal only) that verifies, shows the recovery
+    report, writes the acknowledgement durably and only then deletes the CRITICAL_FAULT marker. Nothing here
+    flattens, sends or trades anything; no broker route exists."""
+    import getpass
+    from .live import fault_ack as FA
+    from .live import session as SS
+    from .live import thresholds as T
+    pol = T.load(project_paths().root / "config" / "paper", "paper_safety", SS.SAFETY_VERSION)["doc"]
+    marker = pol["faults"]["marker"]
+    runtime = Path(args.runtime) if args.runtime else project_paths().runtime
+    journals = [args.journal] if args.journal else []
+    if args.action == "status":
+        st = FA.ack_status(runtime, marker=marker, journals=journals)
+        data = {"faults_acknowledged": st["ok"], "problems": st["problems"], "unacknowledged": st["unacknowledged"],
+                "fault_records": st["records"], "journal_faults": st["journal_faults"], "marker": st["marker"],
+                "acknowledgements": st["acknowledgements"]}
+        if args.journal and args.checkpoint:
+            c = SS.load_carry(Path(args.checkpoint), Path(args.journal))
+            data["carry"] = {"states": {k: {f: v[f] for f in ("state", "reasons", "qty", "avg_entry", "stop", "target",
+                                                               "replaces_order_id")} for k, v in c["states"].items()},
+                             "checks": c["checks"], "problems": c["problems"]}
+        warn = [] if st["ok"] else ["new entries in a later session stay blocked until `paper acknowledge` succeeds"]
+        return _emit("paper", now, data, warn, exit_code=0 if st["ok"] else 1)
+    if not _interactive():
+        return _emit("paper", now, errors=[f"paper {args.action} is a user action: it needs an interactive terminal"])
+    accept = [k for k in (args.accept or "").split(",") if k]
+
+    def confirm(report: dict) -> bool:
+        show = {k: report[k] for k in ("fault_records", "journal_faults", "marker", "carry", "protection", "accepted",
+                                       "to_acknowledge")}
+        sys.stderr.write(json.dumps(show, indent=2, default=str) + "\n")
+        if accept:
+            phrase = "ACCEPT " + ",".join(accept)
+            if input(f"Type '{phrase}' to accept these carried positions at their journal values: ").strip() != phrase:
+                return False
+        return input("Type 'I HAVE REVIEWED THE REPORT' to acknowledge every fault listed and delete the marker: "
+                     ).strip() == "I HAVE REVIEWED THE REPORT"
+
+    try:
+        user = getpass.getuser()
+    except Exception:                                    # noqa: BLE001 - the operator name is best effort
+        user = None
+    try:
+        r = FA.review_and_acknowledge(runtime, marker=marker, now=now, operator_initiated=True,
+                                      session_running=False, confirm=confirm,
+                                      journal=Path(args.journal) if args.journal else None,
+                                      checkpoint=Path(args.checkpoint) if args.checkpoint else None,
+                                      accept=accept, operator=user)
+    except FA.AckError as e:
+        return _emit("paper", now, errors=[str(e)])
+    return _emit("paper", now, r, ["no paper session runner exists yet, so 'no session running' is the user's "
+                                   "statement"])
+
 COMMANDS = {
     "clock": cmd_clock, "status": cmd_status, "md-health": cmd_md_health,
     "quote": cmd_quote, "candles": cmd_candles, "instruments": cmd_instruments,
@@ -1279,9 +1431,9 @@ COMMANDS = {
     "daily": cmd_daily, "history": cmd_history, "synthetic": cmd_synthetic,
     "indicators": cmd_indicators, "quality": cmd_quality, "scan": cmd_scan,
     "replay-session": cmd_replay_session, "reference": cmd_reference,
-    "readiness": cmd_readiness, "qualify": cmd_qualify, "acquire": cmd_acquire, "mis": cmd_mis,
+    "readiness": cmd_readiness, "qualify": cmd_qualify, "acquire": cmd_acquire, "mis": cmd_mis, "feed": cmd_feed,
     "strategy": cmd_strategy, "portfolio": cmd_portfolio, "risk": cmd_risk,
-    "simulator": cmd_simulator, "backtest": cmd_backtest,
+    "simulator": cmd_simulator, "backtest": cmd_backtest, "paper": cmd_paper,
 }
 
 def _parser() -> argparse.ArgumentParser:
@@ -1337,6 +1489,14 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--test", type=int, default=3)
     s.add_argument("--step", type=int)
     s.add_argument("--anchored", action="store_true")
+    s = sub.add_parser("paper", help="paper faults: status (read-only) | acknowledge (interactive: review, "
+                                     "acknowledge, delete the marker)")
+    s.add_argument("--now", default=argparse.SUPPRESS)
+    s.add_argument("action", choices=["status", "acknowledge"])
+    s.add_argument("--runtime", help="runtime folder (default: the project runtime/)")
+    s.add_argument("--journal", help="the previous session's journal")
+    s.add_argument("--checkpoint", help="the previous session's final checkpoint")
+    s.add_argument("--accept", help="carried keys to accept, comma separated (UNCERTAIN / EXIT_OUTSTANDING)")
     s = sub.add_parser("risk", help="deterministic risk limits, kill switch and usage: show (read-only)")
     s.add_argument("--now", default=argparse.SUPPRESS)
     s.add_argument("action", choices=["show"])
@@ -1431,11 +1591,17 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--version", help="dataset version (default: the latest)")
     s.add_argument("--symbols", help="run: only these symbols (comma separated; the reference index always runs)")
     s.add_argument("--max-requests", type=int, help="run: stop after this many requests")
-    s.add_argument("--stop-at", help="run: stop time 'YYYY-MM-DD HH:MM' IST (default 10 minutes before token expiry)")
+    s.add_argument("--stop-at", help="run: stop time 'YYYY-MM-DD HH:MM' IST (default 10 minutes before token expiry; none for an ANALYTICS token with unknown expiry)")
     s = sub.add_parser("mis", help="Upstox MIS instruments file: refresh | show (freshness, per-stock MIS control)")
     s.add_argument("--now", default=argparse.SUPPRESS)
     s.add_argument("action", choices=["refresh", "show"])
     s.add_argument("--symbols", help="show: these symbols only, with their controls")
+    s = sub.add_parser("feed", help="live Upstox V3 market-data feed, observation only: run (network) | status")
+    s.add_argument("--now", default=argparse.SUPPRESS)
+    s.add_argument("action", choices=["run", "status"])
+    s.add_argument("--minutes", type=float, help="run: stop after this many minutes (default: until STOP / Ctrl+C)")
+    s.add_argument("--limit", type=int, help="run: only the first N equities (plus the indices), for a trial")
+    s.add_argument("--summary", action="store_true", help="status: omit the per-instrument rows")
     s = sub.add_parser("calendar", help="NSE trading calendar: refresh (Upstox public API) | show")
     s.add_argument("--now", default=argparse.SUPPRESS)
     s.add_argument("action", choices=["refresh", "show"])

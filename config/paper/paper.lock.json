@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "_note": "SHA-256 of the canonical JSON of each locked paper configuration file. Files are immutable: a change is a new <id>.v<N+1>.json with a new entry here, recorded with the user's decision.",
+  "files": {
+    "paper_subscriptions@1": "667675f14db9be0d1543b2cb265890e5b35e78e894534a89a902a7d8682fc7be",
+    "paper_thresholds@1": "977a6ff76dc465d1613866bd474ff87bf5db88e1842530cb09c07c96243b7b0c",
+    "paper_protection@1": "41c3061fb674ea3d3b89828da7fe52d07936e702c091137e9f12290ef03e6ae6",
+    "paper_safety@4": "cb49111645bd6c128f856698d6a747acfc0d61652b5d96e5e6362b3b1f5e6b56"
+  }
+}

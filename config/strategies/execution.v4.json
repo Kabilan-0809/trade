@@ -1,0 +1,93 @@
+{
+  "format": 1,
+  "kind": "execution",
+  "id": "execution",
+  "version": 4,
+  "status": "research_baseline",
+  "description": "Execution-simulation assumptions v4, PAPER ONLY (approved D4 2026-12-15, U3 and U6 2026-12-20): achievable post-signal execution against live quotes. An order exists only from the time it is created after the signal; it fills against the first quote that qualifies under the paper thresholds' S3 rule (received after the order, valid uncrossed book with positive sizes on the tick grid, at most 1 s old, within a 5 s wait). A buy uses the best ask and a sell the best bid, plus an additional adverse slippage per side (bps_per_side, an assumption, U6); the spread and the additional slippage are recorded separately. Stops and targets trigger on live trade prices (D10) and execute at the next qualifying quote. An already-passed candle open is never used; no qualifying quote means no fill; an exit is never abandoned. It cannot be used by the bar-based historical simulator (no bid/ask exists in the historical dataset). Charges: the same date-effective schedule as execution@3 (unverified). execution@1-3 are unchanged.",
+  "entry_fill": "quote_after_order",
+  "exit_fill": "quote_after_trigger",
+  "stop_trigger": "live_ltp_at_or_beyond_stop",
+  "target_trigger": "live_ltp_through_target",
+  "price_reference": {
+    "buy": "best_ask",
+    "sell": "best_bid"
+  },
+  "additional_slippage": {
+    "bps_per_side": 1.0,
+    "applies_to": "every_fill_on_top_of_the_quoted_price",
+    "verified": false,
+    "source": "user decision U6 (2026-12-20): live bid/ask spread plus 1 bps per side; changing it needs a new execution version"
+  },
+  "quote_qualification": "paper_thresholds.S3",
+  "passed_bar_open_never_used": true,
+  "no_qualifying_quote_no_fill": true,
+  "exit_never_abandoned": true,
+  "tick_size": {
+    "value": 0.05,
+    "verified": false,
+    "source": "unverified: NSE tick size by price band must be confirmed for each backtest period"
+  },
+  "slippage_verified": false,
+  "cost_schedule": [
+    {
+      "verified": false,
+      "brokerage": {
+        "per_order_flat": 20.0,
+        "per_order_pct": 0.1,
+        "rule": "lower_of_flat_and_pct"
+      },
+      "stt_sell_pct": 0.025,
+      "stamp_duty_buy_pct": 0.003,
+      "sebi_fee_pct": 0.0001,
+      "ipft_pct": 0.0001,
+      "gst_pct": 18.0,
+      "gst_on": [
+        "brokerage",
+        "exchange_txn",
+        "sebi_fee",
+        "ipft"
+      ],
+      "effective_from": null,
+      "effective_to": "2026-02-28",
+      "established_from": null,
+      "exchange_txn_pct": 0.00297,
+      "source": "Upstox published schedule as provided by the user 2026-12-04 (NSE txn 0.00297 % through 2026-02-28; start date not established)"
+    },
+    {
+      "verified": false,
+      "brokerage": {
+        "per_order_flat": 20.0,
+        "per_order_pct": 0.1,
+        "rule": "lower_of_flat_and_pct"
+      },
+      "stt_sell_pct": 0.025,
+      "stamp_duty_buy_pct": 0.003,
+      "sebi_fee_pct": 0.0001,
+      "ipft_pct": 0.0001,
+      "gst_pct": 18.0,
+      "gst_on": [
+        "brokerage",
+        "exchange_txn",
+        "sebi_fee",
+        "ipft"
+      ],
+      "effective_from": "2026-03-01",
+      "effective_to": null,
+      "established_from": "2026-03-01",
+      "exchange_txn_pct": 0.00307,
+      "source": "Upstox published schedule as provided by the user 2026-12-04 (NSE txn 0.00307 % from 2026-03-01)"
+    }
+  ],
+  "cost_sensitivity_multipliers": [
+    1.0,
+    1.25,
+    1.5
+  ],
+  "open_items": [
+    "Q7: fill quantity versus displayed depth (best level only, depth walk, participation cap) is undecided; no quantity rule is defined by this version",
+    "U5: LSRR trailing-stop level timing in live paper is undecided",
+    "Q14: which feed timestamp dates a depth snapshot is unverified (S3 uses the older of the message and last-trade times)"
+  ],
+  "_note": "Spread = best ask - mid for a buy, mid - best bid for a sell (mid = (bid + ask) / 2), reported per share and in bps of mid. Additional slippage = quoted price x bps_per_side / 10,000, reported per share and in bps. Fill = quoted price moved adversely by bps_per_side (execution.fills.adverse). Charges via execution.costs.order_charges on the fill price."
+}

@@ -5,6 +5,7 @@ import { Dot } from './ui'
 
 export const NAV = [
   { to: '/', label: 'Market Overview' },
+  { to: '/live', label: 'Live Feed' },
   { to: '/scanner', label: 'Scanner' },
   { to: '/stock', label: 'Stock Analysis' },
   { to: '/backtest', label: 'Backtesting Lab' },

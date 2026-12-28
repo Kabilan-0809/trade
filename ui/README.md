@@ -32,7 +32,8 @@ ui/
   `SYNTHETIC`, `MOCK` or `SYSTEM`. A capability that does not exist is shown
   as an "unavailable" panel, never with placeholder numbers.
 - The Upstox token is read by the engine from `UPSTOX_ACCESS_TOKEN` in the
-  API's environment. The UI never sees or shows it.
+  API's environment. The UI never sees or shows it. For an Analytics Token also
+  set `UPSTOX_TOKEN_TYPE` (see `SYSTEM_CAPABILITIES.md` section 7).
 
 ## Start
 

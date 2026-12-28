@@ -84,7 +84,7 @@ Per unit, the journal records:
 | time at the limits | 9.6 h of requests |
 | storage estimate | 19.7 GB (1m shards + derived 5m/15m + gzip raw), measured 52.8 bytes per stored bar |
 | retries | bounded exponential backoff 2, 4, 8, 16 s, 5 attempts, on 429 / 5xx / network errors; no retry on 4xx |
-| stops | token invalid (UDAPI100050 / 401) or static-IP error (UDAPI1221); 5 consecutive failures; 10 minutes before the token's 03:30 IST expiry |
+| stops | token invalid (UDAPI100050 / 401) or static-IP error (UDAPI1221); 5 consecutive failures; 10 minutes before a STANDARD token's 03:30 IST expiry (ANALYTICS: only if its expiry date is declared) |
 
 Order:
 1. The Nifty 50 reference, month by month. Its sessions define each stock's expected sessions and candles: 375 on a regular session (including one with extra out-of-session index bars), the index's own count on a weekend or Muhurat session.

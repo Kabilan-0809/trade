@@ -201,7 +201,7 @@ EXPECTED_ROUTES = {
     "/api/market/indices", "/api/stock/candles", "/api/stock/indicators", "/api/stock/indicator-series",
     "/api/scanner/scans",
     "/api/scanner/scans/{date}/{file}",
-    "/api/portfolio/books", "/api/risk/limits", "/api/simulator/runs",
+    "/api/portfolio/books", "/api/live/feed", "/api/risk/limits", "/api/simulator/runs",
     "/api/backtest/runs", "/api/backtest/runs/{run_id}", "/api/backtest/experiments",
 }
 
@@ -381,6 +381,15 @@ class ReadinessTests(AppCase):
             with self.assertRaises(B.BridgeError):
                 B.validate(bad, self.root)
 
+    def test_live_feed_status_is_read_only(self):
+        self.fake.outputs["feed"] = (1, envelope("feed", {"running": False, "provider": "upstox_v3_websocket"}))
+        body = self.client.get("/api/live/feed", params={"action": "run"}).json()
+        self.assertEqual(self.fake.calls[-1], ["feed", "status"])
+        self.assertEqual(body["exit_code"], 1)
+        for bad in (["feed", "run"], ["feed"], ["feed", "status", "--minutes", "1"], ["feed", "run", "--limit", "5"]):
+            with self.assertRaises(B.BridgeError):
+                B.validate(bad, self.root)
+
     def test_portfolio_and_risk_are_read_only(self):
         self.fake.outputs["portfolio"] = (1, envelope("portfolio", {"books": []}))
         self.fake.outputs["risk"] = (0, envelope("risk", {"overridable": False}))
@@ -460,6 +469,12 @@ class MarketDataStatusTests(unittest.TestCase):
         self.assertIsNone(body["last_successful_check_at"])
         body = self.status(subprocess.TimeoutExpired("x", 1))
         self.assertEqual(body["state"], "degraded")
+
+    def test_token_type_and_expiry_passed_through(self):
+        data = {"provider": "upstox", "healthy": True, "checks": [], "token_expires_at": None,
+                "token_type": "ANALYTICS", "token_expiry": "UNKNOWN"}
+        c = self.status((0, envelope("md-health", data, as_of=CHECKED)))["current_check"]
+        self.assertEqual((c["token_type"], c["token_expiry"], c["token_expires_at"]), ("ANALYTICS", "UNKNOWN", None))
 
     def test_no_recorded_verification_is_unverified_even_when_healthy(self):
         body = self.status(self.healthy(), verification=None)

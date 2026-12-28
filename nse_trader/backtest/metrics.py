@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import math
 from collections import OrderedDict
-from datetime import datetime
 
 MIN_TRADES = 30
 MIN_SESSIONS_RISK_RATIOS = 20

@@ -308,8 +308,10 @@ def _validate_lsrr(doc: dict, windows: set[str] | None) -> dict:
     _keys(sid, doc, HEADER | {"sides", "windows", "indicators", "entry", "exits", "ranking", "tick_size",
                               "requires_execution"})
     _sides_windows(sid, doc, windows)
-    if doc["requires_execution"] != "execution@3":
-        raise SpecError("lsrr.requires_execution: only 'execution@3' (entry strictly after the decision time)")
+    need = {1: "execution@3", 2: "execution@3", 3: "execution@4"}.get(doc.get("version"), "execution@5")
+    if doc["requires_execution"] != need:
+        raise SpecError(f"lsrr.requires_execution: version {doc.get('version')} requires {need!r} "
+                        "(v1/v2: historical entry strictly after the decision time; v3: paper quote execution)")
     ind = doc["indicators"]
     _keys(f"{sid}.indicators", ind, {"atr_period", "rvol_lookback_sessions"} | ({"rvol_definition"} if v2 else set()))
     if v2 and ind["rvol_definition"] != "signal_candle_same_slot":
@@ -407,8 +409,106 @@ def validate_portfolio(doc: dict) -> dict:
     return doc
 
 
+QUOTE_ENTRY_FILL = "quote_after_order"          # execution@4+: paper only (D4, U3, U6)
+QUOTE_EXECUTION_MIN_VERSION = 4
+
+
+def validate_quote_execution(doc: dict) -> dict:
+    """execution@4+ (paper only): achievable post-signal fills against live quotes (D4). Buy at the best ask,
+    sell at the best bid of an S3-qualifying quote, plus a configured additional adverse slippage per side
+    (U6), recorded separately from the spread. Never usable by the bar-based historical simulator."""
+    v5 = doc["version"] >= DEPTH_EXECUTION_MIN_VERSION
+    _keys("execution", doc, HEADER | {"entry_fill", "exit_fill", "stop_trigger", "target_trigger",
+                                      "price_reference", "additional_slippage", "quote_qualification",
+                                      "passed_bar_open_never_used", "no_qualifying_quote_no_fill",
+                                      "exit_never_abandoned", "tick_size", "slippage_verified", "cost_schedule",
+                                      "cost_sensitivity_multipliers", "open_items"}
+          | ({"depth_model", "participation", "entry_retry_window", "exit_policy", "charges",
+              "protective_stop_policy"} if v5 else set()))
+    if v5:
+        _validate_depth_execution(doc)
+    if doc["entry_fill"] != QUOTE_ENTRY_FILL or doc["exit_fill"] != "quote_after_trigger":
+        raise SpecError(f"execution@{doc['version']}: entry_fill must be {QUOTE_ENTRY_FILL!r} and exit_fill "
+                        "'quote_after_trigger'")
+    if doc["stop_trigger"] != "live_ltp_at_or_beyond_stop" or doc["target_trigger"] != "live_ltp_through_target":
+        raise SpecError("execution: stop / target triggers are the D10 live price-crossing rules")
+    if doc["price_reference"] != {"buy": "best_ask", "sell": "best_bid"}:
+        raise SpecError("execution.price_reference: buy at the best ask, sell at the best bid (D4)")
+    s = doc["additional_slippage"]
+    _keys("execution.additional_slippage", s, {"bps_per_side", "applies_to", "verified", "source"})
+    _num("additional_slippage.bps_per_side", s["bps_per_side"], 0, 500)
+    if s["applies_to"] != "every_fill_on_top_of_the_quoted_price":
+        raise SpecError("additional_slippage.applies_to: 'every_fill_on_top_of_the_quoted_price'")
+    if s["verified"] is not False or doc["slippage_verified"] is not False:
+        raise SpecError("execution: the additional slippage is an assumption (verified must be false)")
+    if not str(s["source"]).strip():
+        raise SpecError("additional_slippage.source: required")
+    if doc["quote_qualification"] != "paper_thresholds.S3":
+        raise SpecError("execution.quote_qualification: 'paper_thresholds.S3'")
+    for k in ("passed_bar_open_never_used", "no_qualifying_quote_no_fill", "exit_never_abandoned"):
+        if doc[k] is not True:
+            raise SpecError(f"execution.{k} cannot be disabled")
+    t = doc["tick_size"]
+    _keys("execution.tick_size", t, {"value", "verified", "source"})
+    _num("tick_size.value", t["value"], 0, 1, lo_open=True)
+    _bool("tick_size.verified", t["verified"])
+    m = doc["cost_sensitivity_multipliers"]
+    if not isinstance(m, list) or not m or 1.0 not in m or any(
+            isinstance(x, bool) or not isinstance(x, (int, float)) or x <= 0 for x in m):
+        raise SpecError("execution.cost_sensitivity_multipliers: positive numbers including 1.0")
+    _validate_schedule(doc["cost_schedule"])
+    if not isinstance(doc["open_items"], list) or not all(isinstance(x, str) for x in doc["open_items"]):
+        raise SpecError("execution.open_items: a list of strings")
+    return doc
+
+
+DEPTH_EXECUTION_MIN_VERSION = 5                 # execution@5+: depth-aware quantity rule (Q7) and U5 policy ref
+
+
+def _validate_depth_execution(doc: dict) -> None:
+    d = doc["depth_model"]
+    _keys("execution.depth_model", d, {"max_displayed_participation", "entry_levels", "exit_levels",
+                                       "slippage_per_level", "snapshot_level_reuse_per_order",
+                                       "invalid_level_stops_walk", "total_book_quantities_used", "verified", "source"})
+    _num("depth_model.max_displayed_participation", d["max_displayed_participation"], 0, 1, lo_open=True)
+    if d["entry_levels"] != 1:
+        raise SpecError("depth_model.entry_levels: entries consume the best ask only (Q7)")
+    _num("depth_model.exit_levels", d["exit_levels"], 1, 5, integer=True)
+    for k, want in (("slippage_per_level", True), ("snapshot_level_reuse_per_order", False),
+                    ("invalid_level_stops_walk", True), ("total_book_quantities_used", False), ("verified", False)):
+        if d[k] is not want:
+            raise SpecError(f"depth_model.{k} must be {want}")
+    p = doc["participation"]
+    _keys("execution.participation", p, {"cap", "basis", "scope", "no_evidence"})
+    if p != {"cap": "portfolio.sizing.max_participation_pct_of_bar_volume",
+             "basis": "portfolio.sizing.participation_basis", "scope": "per_stock_per_minute_cumulative",
+             "no_evidence": "no_fill"}:
+        raise SpecError("execution.participation: the portfolio cap, cumulative per stock per minute, no fill "
+                        "without evidence")
+    if doc["entry_retry_window"] != "paper_thresholds.S5.signal_validity_seconds":
+        raise SpecError("execution.entry_retry_window: 'paper_thresholds.S5.signal_validity_seconds'")
+    if doc["exit_policy"] != "pending_until_filled_or_session_end":
+        raise SpecError("execution.exit_policy: exits are never abandoned")
+    if doc["charges"] != {"basis": "parent_order", "brokerage_minimum": "once_per_parent_order",
+                          "turnover_charges": "cumulative_filled_turnover",
+                          "entry_and_exit_separate_parent_orders": True}:
+        raise SpecError("execution.charges: per parent order (approved 2026-12-20)")
+    if not re.fullmatch(r"paper_protection@[1-9][0-9]*", str(doc["protective_stop_policy"])):
+        raise SpecError("execution.protective_stop_policy: a 'paper_protection@N' reference")
+
+
+def has_depth_model(doc: dict) -> bool:
+    return is_quote_execution(doc) and "depth_model" in doc
+
+
+def is_quote_execution(doc: dict) -> bool:
+    return doc.get("entry_fill") == QUOTE_ENTRY_FILL
+
+
 def validate_execution(doc: dict) -> dict:
     _header(doc, "execution", "execution")
+    if doc["version"] >= QUOTE_EXECUTION_MIN_VERSION:
+        return validate_quote_execution(doc)
     v2 = doc["version"] >= 2
     _keys("execution", doc, HEADER | {"entry_fill", "stop_fill", "target_fill", "same_bar_policy",
                                       "missing_bar_policy", "tick_size", "slippage_scenarios",
@@ -681,6 +781,9 @@ def run_refs(folder: Path, baselines: dict[str, dict], strategies: list[str]) ->
     need = baselines[refs[iso[0]]]["doc"]["requires_execution"]
     if need not in baselines:
         raise SpecError(f"{iso[0]} requires {need}, which is not a locked baseline")
+    if is_quote_execution(baselines[need]["doc"]):
+        raise SpecError(f"{refs[iso[0]]} requires {need}, quote-based paper execution: not runnable on 1-minute "
+                        "bars (historical runs use the lock's current version)")
     refs["execution"] = need
     return refs
 

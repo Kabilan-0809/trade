@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "kind": "paper_subscriptions",
+  "id": "paper_subscriptions",
+  "version": 1,
+  "status": "approved_u1_policy_values_provisional",
+  "source": "U1 (user, 2026-12-20): Full mode for the entire tradable universe; LTPC only for watch-only / display instruments. docs/LIVE_PAPER_TRADING_PLAN.md section 7",
+  "_note": "Upstox V3 limits below are from the documentation (read 2026-12-02 / 2026-12-15) and are NOT verified live (P7). max_full_keys, change pacing and confirmation timeout are policy choices, not approved thresholds; they never loosen any safety limit. A key promoted to Full after the session opened has no live bars before promotion and is display-only for that session (D2).",
+  "documented_limits_unverified": {"full_keys_per_connection": 2000, "ltpc_keys_per_connection": 5000,
+                                    "connections_per_user": 2},
+  "tiers": {
+    "tradable": {"mode": "full", "tradable": true},
+    "watch": {"mode": "ltpc", "tradable": false}
+  },
+  "always_full_indices": ["NSE_INDEX|Nifty 50", "NSE_INDEX|Nifty 500"],
+  "max_full_keys": 1500,
+  "max_ltpc_keys": 1000,
+  "max_change_requests_per_second": 1,
+  "max_keys_per_request": 100,
+  "subscription_confirm_timeout_seconds": 30,
+  "resubscribe_backoff_seconds": [5, 15, 30, 60],
+  "priority": ["held", "tradable", "shortlist", "watch"],
+  "promoted_after_open_is_display_only": true
+}

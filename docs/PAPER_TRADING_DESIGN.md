@@ -116,7 +116,7 @@ started by the user or by a Claude tick, never by the UI.
 | Indicators | `indicators.py` via `common.indicators_at` | none |
 | 5-min bars | `marketdata/datasets.derive` (same derivation as the backtest; partial buckets marked incomplete) | none |
 | Feed validation (duplicates, out of order, invalid OHLC, off-grid) | `simulator/engine.validate_feed` | incremental entry point (5.3) |
-| Fills, slippage | `execution/fills.py` (`adverse`, `scenario_bps`, stop/target rules) | quote-based achievable fill function and a new versioned spec `execution@3` (D4); `execution@2` stays unchanged |
+| Fills, slippage | `execution/fills.py` (`adverse`, `scenario_bps`, stop/target rules) | quote-based achievable fill function and the paper spec `execution@5` (D4; drafted as `execution@3`, see 5.6); historical specs unchanged |
 | Costs | `execution/costs.order_charges` (execution@2 schedule) | none |
 | Book, P&L, halts, intent ids | `portfolio/book.py` | none |
 | Risk gate, sizing, daily loss, KILL | `portfolio/risk.py`, `book.check_daily_loss`, `risk.kill_switch_active` | none |
@@ -308,26 +308,56 @@ results stay comparable with the backtest:
 
 ### 5.6 Paper order and fill simulation
 
+> **Paper execution version numbering (corrected 2026-12-20).** This design
+> was drafted on 2026-12-15 naming the paper execution spec `execution@3`.
+> That number was later taken by the LSRR historical entry convention
+> (2026-12-18), which is a bar-based backtest spec and never a paper spec. The
+> paper execution therefore became:
+> - `execution@4` (U3, U6, 2026-12-20): the best ask / best bid of an
+>   S3-qualifying quote plus an additional 1 bps per side. It has no quantity
+>   rule. It stays locked and unused, superseded for paper use by `execution@5`.
+> - **`execution@5`** (Q7, U5, 2026-12-20): `execution@4` plus the
+>   depth-aware quantity rule, per-parent-order charges and the protective-stop
+>   policy `paper_protection@1`. **This is the current paper execution spec.**
+>   `lsrr@4` references it (`lsrr@3` references `execution@4`; both keep
+>   `lsrr@2`'s rules).
+>
+> Below, "the paper execution spec" means `execution@5`. Decision-table rows
+> keep their original wording, with a pointer to this note.
+> `execution@1`-`3` are historical (bar-based) specs and are unchanged.
+
 - Orders exist only inside the simulator. There is no broker order class, no
   order endpoint, and the Upstox client has no order method (verified by a test
   that greps the package for order endpoints, P0).
-- Costs: `costs.order_charges` (unchanged). Slippage scenario: `conservative`,
-  the same as the baseline.
+- Costs: `costs.order_charges` (unchanged), charged **per parent order**
+  (approved 2026-12-20). The brokerage minimum applies once per parent order.
+  Turnover charges apply to the cumulative filled turnover. Entry and exit are
+  separate parent orders, and each partial fill journals its increment.
+  Slippage: the paper spec's additional 1 bps per side on top of the quoted
+  price (U6). It replaces the historical scenario bps.
 - **Achievable post-signal execution (D4, approved: Option 1).** Paper fills
-  follow a new versioned spec `execution@3`. It is created during
-  implementation with the user's approval; `execution@2` and every locked
+  follow the paper execution spec, `execution@5` (see the numbering note
+  above; drafted as `execution@3`). `execution@1`-`4` and every locked
   baseline stay unchanged. Rules:
   - An order exists only from `t_order` = `t_signal` + measured processing
     delay. **An already-passed candle open is never used as a fill price.**
   - **Market-type paper orders** (entries, time exits, the 15:10 square-off,
     flatten) fill against the first quote snapshot received at or after
     `t_order` whose age is within S3.
-    - Buy: best ask, plus adverse slippage (`fills.adverse`, scenario bps).
-    - Sell: best bid, minus adverse slippage.
-    - Fill quantity: at most the displayed quantity at the best level and at
-      most the existing participation cap. The remainder walks the displayed
-      depth levels, each with the same slippage. Anything left over stays
-      unfilled and is recorded.
+    - Buy: best ask, plus the additional 1 bps (`fills.adverse`).
+    - Sell: best bid, minus the additional 1 bps. The spread and the
+      additional slippage are recorded separately (U6).
+    - Fill quantity (Q7, approved 2026-12-20, superseding the draft "walk
+      the depth" rule): at most 50 % of the displayed quantity of each
+      consumed level. Entries take the best ask only; exits may walk bid
+      levels 1-5, each priced at its own level minus 1 bps. The existing
+      participation cap (10 % of recent 1-minute volume) applies cumulatively
+      per stock per minute. A quote snapshot's level is never consumed twice
+      by the same order. Partial fills are allowed. Entries retry until the S5
+      window (60 s) expires, then the remainder is cancelled, with risk
+      re-checked before every further fill. Exits stay pending until filled
+      or session end (then UNRESOLVED). Displayed depth is a paper model, not
+      proof of executable liquidity.
   - **No fresh quote, crossed or empty book ⇒ no fill** (fail closed). An
     unfilled entry expires under the existing rules; an unfilled exit retries
     on the next valid quote and is flagged.
@@ -335,9 +365,11 @@ results stay comparable with the backtest:
     `t_order`, delay, slippage applied and the levels consumed.
   - Stops and targets: live price-crossing triggers, then the next qualifying
     quote (Q1, approved; 5.8).
-- **Comparability.** The historical dataset has no bid/ask, so `execution@3`
-  cannot be backtested on it. Every paper day is therefore also replayed in
-  Mode A from the recorded bars under `execution@2` (5.10). The difference
+- **Comparability.** The historical dataset has no bid/ask, so the paper
+  execution spec (`execution@5`) cannot be backtested on it. The bar
+  simulator refuses it. Every paper day is therefore also replayed in Mode A
+  from the recorded bars under the strategy's historical execution spec
+  (`execution@2`; for LSRR `execution@3`) (5.10). The difference
   between the two is reported as the measured execution and latency cost.
 
 ### 5.7 Independent paper portfolio and ledger
@@ -407,8 +439,14 @@ The existing simulator steps decide **when** an exit is due:
 - A long target triggers on the first `ltp` above the target level. Trading
   *through* the target is the same rule the baseline uses for targets.
 - The triggered exit is then executed at the **next qualifying quote** (S3)
-  as a market-type paper order under `execution@3`, selling at the best bid
-  minus adverse slippage. It is never filled at the stop or target price
+  as a market-type paper order under the paper execution spec (`execution@5`;
+  drafted as `execution@3`), selling at the best bid minus the additional 1 bps,
+  with the Q7 quantity rule. The trailing-stop timing is fixed by U5
+  (`paper_protection@1`): a new level is active only once its source candle
+  is final, the entry minute is excluded, and it is never applied
+  retroactively. After 3 consecutive expired exit attempts, S11 raises an
+  urgent alert and blocks new entries, while exits continue and nothing is
+  flattened. It is never filled at the stop or target price
   itself, and never at a passed open.
 - If a quote fails S3, that fill is rejected. An exit is never abandoned: it
   retries on each next qualifying quote until filled, and every rejected
@@ -460,7 +498,7 @@ square-off).
   effect:
   - an immediate KILL-equivalent "no new entries";
   - every open **paper** position closes as a market-type paper order under
-    `execution@3` (achievable quote, never a passed open);
+    the paper execution spec `execution@5` (achievable quote, never a passed open);
   - the reason is journalled.
 
   It is created by the user, by the CLI `paper flatten` (TTY confirmation), or
@@ -480,7 +518,7 @@ Layout: `runtime/paper/<YYYY-MM-DD>/<run-id>/`
 - `bars/<HHMM>.jsonl` — finalised 1-minute bars for that minute, all keys, with
   provenance; each file's SHA-256 chained to the previous (`prev_sha`).
 - `quotes/<HHMM>.jsonl` — best bid/ask and depth snapshots used or usable for
-  `execution@3` fills, plus the tick-check inputs, hash-chained like `bars/`.
+  paper (`execution@5`) fills, plus the tick-check inputs, hash-chained like `bars/`.
 - `late/` — candles that arrived after the D3 deadline (reconciliation only).
 - `sim.json` — simulator checkpoint after every processed minute
   (`save_run`, atomic, SHA-256).
@@ -523,8 +561,9 @@ the same simulator in historical mode. Two checks:
 - **Decision parity:** signals and rejections must match the live run exactly.
   Any difference is a bug.
 - **Execution comparison:** the recorded quotes are replayed under
-  `execution@3`, and the result must equal the live paper fills. The recorded
-  bars are also replayed under `execution@2`, and that result is reported side
+  the paper execution spec (`execution@5`), and the result must equal the live
+  paper fills. The recorded bars are also replayed under the strategy's
+  historical execution spec (`execution@2`; LSRR `execution@3`), and that result is reported side
   by side as the backtest-equivalent outcome.
 
 ### 5.11 Dashboard integration and AI Control Centre
@@ -892,7 +931,7 @@ momentum investigation (project dependency at the top) to be reviewed.**
 | **P1** Incremental simulator | `Simulator.ingest()` + per-minute `run(until)`; no rule change | streamed vs batch on synthetic presets and one recorded historical session | byte-identical state and SHA; full suite green |
 | **P2** Candle builder (pure) | `I1` candles, tick validation, tick-completeness check, conditional reconstruction, D3 deadline, late recording, provenance; **no REST dependency** | fixtures: normal, late (after 20 s), missing, invalid, conflicting revision, out of order, idle instrument, complete vs incomplete ticks, clock skew | each fixture gives the documented bar or fault; no bar invented; static check that the builder cannot call REST |
 | **P3** Feed module (mocked) + dependencies | lock file and integrity check (D9), protobuf decoding (pinned proto), sub/unsub binary frames, state machine, backoff, S2 STALE detection, token redaction | fake transport with recorded/synthetic frames; fake clock; version-mismatch refusal | decode matches fixtures; reconnect schedule exact; STALE ⇒ no entries; no network in tests |
-| **P4** Session runner, Mode A on recorded feed | runner, bar and quote recorders, journal, per-minute checkpoint, recovery (S7), outage rule, `execution@3` (new versioned spec, approved separately), KILL, FLATTEN, daily loss, S1-S10, valuation ladder (D13), watchdog, OS-supervisor check, emergency state, independent alert path and recovery (D15-D18), metrics | kill-at-every-minute recovery; outage window; S3/S5/S8 fixtures; flatten; valuation ladder levels and alerts; F1-F6 fault fixtures, stale watchdog/supervisor, failed fault-record write, `paper recover` restoring protection but never entries; journal completeness; parity replay (execution@2 and @3) | resumed == uninterrupted; zero duplicate intents; no retroactive signal; journal chain valid |
+| **P4** Session runner, Mode A on recorded feed | runner, bar and quote recorders, journal, per-minute checkpoint, recovery (S7), outage rule, the paper execution spec (`execution@5`; drafted as `execution@3`, see 5.6), KILL, FLATTEN, daily loss, S1-S10, valuation ladder (D13), watchdog, OS-supervisor check, emergency state, independent alert path and recovery (D15-D18), metrics | kill-at-every-minute recovery; outage window; S3/S5/S8 fixtures; flatten; valuation ladder levels and alerts; F1-F6 fault fixtures, stale watchdog/supervisor, failed fault-record write, `paper recover` restoring protection but never entries; journal completeness; parity replay (execution@2 and @3) | resumed == uninterrupted; zero duplicate intents; no retroactive signal; journal chain valid |
 | **P5** Pre-open preparation | previous close, window, dated cash-market eligibility evidence (no F&O dependency, D14), long-only (D5), token check (S10), clock check (S4), cached preparation (O9) | fixtures for each failure reason | any missing evidence ⇒ ineligible with reason |
 | **P6** Approvals + read-only surface | `approve-mode` (TTY-only, separate observation/paper approvals, one trading day), `paper status/journal/metrics/report`, UI allowlist + pages | no-TTY refusal, expiry, wrong mode/date, fingerprint mismatch; UI API GET-only tests; frontend tests | Claude's tools cannot approve; UI cannot start anything |
 | **P7** First live contact (Upstox sign-in + Mode B approval) | Mode B for one session: connect, observe, record; post-market reconciliation | live run is evidence, not a unit test | session recorded end to end; S/O report produced; S2 ping/pong and server-ping evidence measured (Q13); quote timestamp semantics checked (Q14); tick completeness (Q4) and zero-trade minutes (Q5) measured |
@@ -906,7 +945,7 @@ momentum investigation (project dependency at the top) to be reviewed.**
 | D1 | Mode activation by typed confirmation in an interactive terminal, valid for one trading day. Observation (B) and paper trading (C) need **separate** explicit approvals | **Approved** 2026-12-15 |
 | D2 | Upstox live feed is the primary live source. Feed candles are validated against tick data, and reconstructed from ticks only when tick completeness is verified. Missing or invalid candles fail closed. Historical/REST retrieval is for post-market reconciliation only, never to retroactively generate live signals. Source, timestamps and validation status are preserved | **Approved** (amended by the user) 2026-12-15 |
 | D3 | A candle not available 20 s after its interval ends is unavailable for live decisions. Late arrival is recorded for reconciliation only | **Approved** 2026-12-15 |
-| D4 | Option 1: achievable post-signal execution using bid/ask, the processing delay and adverse slippage. An already-passed candle open is never used. New spec `execution@3`; `execution@2` unchanged | **Approved** 2026-12-15 |
+| D4 | Option 1: achievable post-signal execution using bid/ask, the processing delay and adverse slippage. An already-passed candle open is never used. New spec `execution@3`; `execution@2` unchanged | **Approved** 2026-12-15. Renumbered: implemented as `execution@4`, superseded by `execution@5` (see the 5.6 note) |
 | D5 | Long-only paper trading initially | **Approved** 2026-12-15 |
 | D6 | Separate flatten-all control for paper positions; never invokes real broker order routes | **Approved** 2026-12-15 |
 | D7 | No per-trade human approval; strategy rules decide trades autonomously; explicit human approval still required to activate a mode | **Approved** 2026-12-15 |
@@ -920,6 +959,20 @@ momentum investigation (project dependency at the top) to be reviewed.**
 | D15 | Critical system faults: a failure of the protective engine, exit processing, position-state integrity or critical risk monitoring is classified as a critical system fault. It gets immediate alerting, a persistent fault record and an explicit emergency recovery policy. Protective operations are never reported as running when their health cannot be verified | **Approved** 2026-12-15 (5.13). Refined by D16-D18; thresholds and mechanisms open (Q16, Q17, Q20, Q21) |
 | D16 (was Q18) | Protective exit management continues after a contained fault only if exit processing and position integrity are each independently verified healthy. If exit processing, position integrity or risk monitoring cannot be trusted, enter the emergency state: no automated trading actions, positions UNPROTECTED, in-flight exits UNKNOWN. No automatic flatten merely because an unrelated protective component failed. No invented fills; no assumed exits | **Approved** 2026-12-15 (5.13) |
 | D17 (was Q19) | After a critical fault, explicit terminal recovery (`paper recover`) with reconciliation may restore protective management only. New entries stay blocked for the rest of that trading session, and entry permission is never restored automatically | **Approved** 2026-12-15 (5.13) |
+| U1 (2026-12-20) | Full mode for the entire tradable universe; LTPC only for watch-only / display instruments (`docs/LIVE_PAPER_TRADING_PLAN.md` F1) | **Approved** 2026-12-20 |
+| U2 (2026-12-20) | Long eligibility stays fail closed until reliable live surveillance and suspension evidence exists; Mode B records rejected signals and reasons | **Approved** 2026-12-20 |
+| U3 (2026-12-20) | D4 becomes `execution@4` (not `execution@3`, which is the LSRR historical convention); new `lsrr@3` differs from `lsrr@2` only in `requires_execution`; `lsrr@2` unchanged | **Approved** 2026-12-20. Implemented 2026-12-20 (`execution.v4.json`, `lsrr.v3.json` locked; `current` unchanged) |
+| U6 (2026-12-20) | Q8: paper fills use the live bid/ask spread **plus an additional 1 bps per side**, recorded separately from the spread; the 1 bps is configurable and versioned (`execution@4` `additional_slippage.bps_per_side`); historical execution models and strategy configs unchanged | **Approved** 2026-12-20 |
+| U4 (2026-12-20) | LSRR v2: Mode B observation only; no Mode C exception | **Approved** 2026-12-20 |
+| U5 (2026-12-20) | Paper trailing stop: unchanged `lsrr.update_stop` over final 1-minute candles with volume > 0, entry minute excluded, active only once its source candle is final, never retroactive; live LTP triggers; S3 quote exits; no fabricated fills; S11 (3 consecutive expired exit attempts → urgent alert, entry block, exits continue, no flatten) supplements D8; unresolved at session end | **Approved** 2026-12-20; `paper_protection@1` |
+| P5-1 (2026-12-21) | Restart after a process crash follows D17 strictly: an F1 critical fault; recovery restores protective management only, and new entries stay blocked for the rest of that session. S7's restart conditions apply from the next session | **Approved** 2026-12-21; `paper_safety@1.restart` |
+| P5-2 (2026-12-21) | A position UNRESOLVED at session end is exited the next session at the first qualifying quote (`CARRY_OVER_EXIT`, gap and additional loss journalled); entries stay blocked until it is flat and reconciled; S11 cannot clear while it exists | **Approved** 2026-12-21; `paper_safety@1.carry_over` |
+| P5-3 (2026-12-21) | Q15 and Q17 values stay null (unresolved) in the locked config and fail closed: entries blocked; nothing that needs them reports verified; tests use labelled test-only values | **Approved** 2026-12-21; values still open (Q15, Q17) |
+| P5-4 (2026-12-22) | Four carry states: CARRIED_RECONCILED, EXIT_OUTSTANDING, UNCERTAIN, INCONSISTENT. Valuation status is separate from position integrity. An exit closed and journalled as `unresolved` at session end is known and terminal: its remainder carries as reconciled, and the new exit names it (`replaces_order_id`). Only open or UNKNOWN exits are EXIT_OUTSTANDING | **Approved** 2026-12-22; `paper_safety@2.carry_over` |
+| P5-5 (2026-12-22) | Blocked carries (including any carry from an emergency session) block entries regardless of S11, are never exited, flattened or discarded automatically, and are resolved only when the user accepts them in a verified review report (UNCERTAIN / EXIT_OUTSTANDING, at journal values). INCONSISTENT with a broken journal can never be accepted | **Approved** 2026-12-22 |
+| P5-6 (2026-12-22) | CARRY_OVER clears only when flat, reconciled and protection is PROTECTED (DEGRADED is not enough), with the CARRY_OVER block itself excluded from that status | **Approved** 2026-12-22 |
+| P5-7 (2026-12-22) | Fault acknowledgement: a verified review report, an acknowledgement bound to it, and the user deletes the marker; preparation and session start fail closed otherwise. Offline `paper status / review / acknowledge` CLI; in-session recovery stays a method until the runner exists | **Approved** 2026-12-22; `paper_safety@2.fault_acknowledgement` |
+| Q7 (2026-12-20) | Depth-aware partial fills: 50 % of displayed depth per level, entries best ask only, exits bid levels 1-5 with 1 bps per level, per-snapshot-level consumption tracking, 10 % participation cap cumulative per stock per minute, entries retry for the S5 window, exits never abandoned, risk re-check per partial entry fill; charges per parent order | **Approved** 2026-12-20; `execution@5`, `lsrr@4` |
 | D18 | Monitoring independence. The watchdog is itself monitored by an operating-system-level supervisor. A watchdog or supervisor failure never leaves the status PROTECTED. An independent alert path exists for journal or primary-storage failure. A fault counts as recorded only after a verified durable write; otherwise alerts say it was not recorded | **Approved** 2026-12-15 (5.13). Mechanisms open (Q20, Q21) |
 
 ## 13. Unresolved design questions
@@ -941,10 +994,12 @@ P7/P8 observation) or by the user's decision.
   candles equal Upstox historical 1-minute candles (open/close definition,
   volume, timestamp convention). The backtest's evidence transfers to paper
   only as far as they match (O11).
-- **Q7 Fill quantity versus depth.** Proposed cap: the displayed depth (5
+- **Q7 Fill quantity versus depth (DECIDED 2026-12-20, see 5.6 and
+  `execution@5`).** Proposed cap: the displayed depth (5
   levels in `full` mode) and the existing participation cap. It is unverified
   whether displayed sizes are reliable enough to cap fills on.
-- **Q8 `execution@3` slippage.** Adding the conservative 5 bps on top of the
+- **Q8 paper slippage (drafted as "`execution@3` slippage"; DECIDED by U6 on
+  2026-12-20: spread plus 1 bps).** Adding the conservative 5 bps on top of the
   bid/ask spread may double-count. Options:
   - (a) keep both (most conservative);
   - (b) spread only.

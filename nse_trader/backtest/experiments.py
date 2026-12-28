@@ -28,7 +28,6 @@ evidence (data before the session only, as in every run); outcomes after a run's
 
 from __future__ import annotations
 
-import hashlib
 import itertools
 import json
 from dataclasses import replace
@@ -37,6 +36,7 @@ from pathlib import Path
 from ..portfolio import store as ST
 from . import engine as BE
 from . import metrics as M
+from .engine import _sha
 
 STUDY_FORMAT = 1
 STRATEGIES = ("momentum_continuation", "vwap_reversal")
@@ -67,10 +67,6 @@ ROW_FIELDS = ("trades", "net_pnl", "gross_pnl", "transaction_costs", "return_pct
 
 class StudyError(BE.BacktestError):
     """Refused experiment or validation study."""
-
-
-def _sha(obj) -> str:
-    return hashlib.sha256(json.dumps(obj, sort_keys=True, separators=(",", ":"), default=str).encode()).hexdigest()
 
 
 # ------------------------------------------------------------------ variants

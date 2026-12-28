@@ -148,6 +148,7 @@ def create_app(bridge: B.Bridge | None = None, root: Path | None = None, *,
                               "max_age_seconds": HEALTH_MAX_AGE_SECONDS, "cached": h.cached,
                               "healthy": data.get("healthy"), "checks": data.get("checks") or [],
                               "token_expires_at": data.get("token_expires_at"),
+                              "token_type": data.get("token_type"), "token_expiry": data.get("token_expiry"),
                               "errors": h.envelope.get("errors") or [],
                               "warnings": h.envelope.get("warnings") or []},
             "last_successful_check_at": last_ok.get("at"),
@@ -191,6 +192,11 @@ def create_app(bridge: B.Bridge | None = None, root: Path | None = None, *,
     def mis_file():
         # Upstox MIS file freshness (no download); exit 1 = not fresh for today
         return cli(["mis", "show"], ttl=30)
+
+    @app.get("/api/live/feed")
+    def live_feed():
+        # the live observation feed's last snapshot (written by `feed run`); exit 1 = not running or not UP
+        return cli(["feed", "status"], market_data=True, ttl=2)
 
     @app.get("/api/portfolio/books")
     def portfolio_books():

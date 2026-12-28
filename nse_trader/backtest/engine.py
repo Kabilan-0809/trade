@@ -37,7 +37,6 @@ the next uncompleted session, never re-runs a completed one, and gives the ident
 
 from __future__ import annotations
 
-import copy
 import hashlib
 import json
 import os
@@ -47,7 +46,6 @@ from datetime import date, datetime, time
 from pathlib import Path
 
 from .. import __version__
-from ..clock import IST
 from ..portfolio import book as B
 from ..portfolio import store as ST
 from ..simulator import engine as E
@@ -72,8 +70,7 @@ class BacktestError(ValueError):
     """Refused configuration or run."""
 
 
-def _sha(obj) -> str:
-    return hashlib.sha256(json.dumps(obj, sort_keys=True, separators=(",", ":"), default=str).encode()).hexdigest()
+_sha = D._sha                      # one canonical-JSON SHA-256 for the backtest package
 
 
 def code_fingerprint() -> str:

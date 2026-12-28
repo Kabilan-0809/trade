@@ -1,0 +1,275 @@
+{
+  "format": 1,
+  "kind": "paper_safety",
+  "id": "paper_safety",
+  "version": 4,
+  "status": "approved",
+  "source": "docs/PAPER_TRADING_DESIGN.md 5.7 (D13), 5.8-5.10 (D11, outage, restart), 5.9 (KILL, FLATTEN D6, daily loss), 5.13 (D15-D18); S11 reset requirements (user, 2026-12-21, P5 scope 1); user decisions 2026-12-21: restart = D17 strict, carried UNRESOLVED position = exit at the first qualifying quote, every open value null and fail closed; P5 review decisions 2026-12-22: four carry states, valuation status separated from position integrity, closed-at-session-end exits are known, blocked carries resolved only by a user-accepted verified review report, CARRY_OVER clears only under PROTECTED, offline paper status / review / acknowledge CLI, fault acknowledgement before later-session entries (D18); simplification decisions 2026-12-22 (B1 in-process HEALTHY / DEGRADED / EMERGENCY health state replacing the watchdog / supervisor design and the Q17 thresholds; B2 fresh valid bid or UNVALUED replacing the D13 ladder and the Q15 values; B3 one interactive acknowledge command that reviews, acknowledges and deletes the marker); B6 decision 2026-12-22 (option a): the scheduled carry-over exit starts at the first minute with participation evidence, or at 09:25 IST at the latest; the carried protective stop is active from 09:15 and takes priority",
+  "_note": "Session safety policy. No open values remain. Changing any value needs the user's recorded decision and a new version file.",
+  "s11_reset": {
+    "when": "next_session_preparation_only",
+    "same_session_reset": false,
+    "required_checks": [
+      "approval_valid",
+      "token_valid",
+      "clock_offset_ok",
+      "evidence_loaded",
+      "checkpoint_verified",
+      "journal_verified",
+      "journal_reconciled",
+      "exit_processing_verified",
+      "no_unresolved_positions",
+      "no_uncertain_position_records",
+      "faults_acknowledged"
+    ],
+    "derived_from_previous_session": [
+      "checkpoint_verified",
+      "journal_verified",
+      "journal_reconciled",
+      "no_unresolved_positions",
+      "no_uncertain_position_records",
+      "faults_acknowledged"
+    ],
+    "definitions": {
+      "no_unresolved_positions": "no carried position in state INCONSISTENT or EXIT_OUTSTANDING; a CARRIED_RECONCILED position does not fail this check merely because it is open",
+      "no_uncertain_position_records": "no carried position in state UNCERTAIN; valuation status (D13) is not part of this check",
+      "faults_acknowledged": "fault_acknowledgement.preparation_requires all hold",
+      "checkpoint_verified": "the previous session's final checkpoint reads and verifies (format, kind, SHA)",
+      "journal_verified": "the previous session's journal chain verifies and journal-only replay succeeds with unique orders, intents and fills",
+      "journal_reconciled": "the final checkpoint sits on the journal's last record and its positions, orders, charges, realised P&L and S11 equal journal-only replay"
+    },
+    "recorded_in": "journal (event preparation) of the session that uses it",
+    "failed_check_blocks_entries": {
+      "when_s11_active": "S11",
+      "always": [
+        "no_unresolved_positions",
+        "no_uncertain_position_records",
+        "faults_acknowledged"
+      ]
+    }
+  },
+  "valuation": {
+    "method": "fresh_valid_best_bid_else_unvalued",
+    "fresh_bid_validity": "paper_thresholds.S3 (book checks and quote age)",
+    "states": [
+      "VALUED",
+      "UNVALUED"
+    ],
+    "fallbacks": "none",
+    "unvalued": {
+      "new_entries": "blocked (VALUATION)",
+      "daily_loss": "UNKNOWN (DAILY_LOSS_UNKNOWN blocks entries)",
+      "exits": "continue; a pending exit stays pending until a qualifying S3 quote",
+      "escalation": "none"
+    },
+    "valuation_is_executable": false,
+    "exits_blocked_by_valuation": false
+  },
+  "restart": {
+    "policy": "D17_strict",
+    "entries_after_restart": "blocked_rest_of_session",
+    "restores": [
+      "exit_triggers",
+      "exit_execution",
+      "marking",
+      "risk_monitoring"
+    ],
+    "requires": [
+      "operator_initiated",
+      "checkpoint_verified",
+      "journal_verified",
+      "state_matches_journal_replay"
+    ],
+    "corrupt_or_inconsistent": "emergency_F3",
+    "missed_minutes": "unavailable",
+    "exit_attempt_window_restarts_at_recovery": true
+  },
+  "carry_over": {
+    "policy": "exit_at_first_qualifying_quote",
+    "label": "CARRY_OVER_EXIT",
+    "stop_active_from": "first_grid_minute (pre-open prints ignored)",
+    "exit_start": {
+      "when": "first_minute_with_participation_evidence",
+      "deadline_ist": "09:25",
+      "deadline_bypasses_safeguards": false,
+      "never_backdated": true
+    },
+    "protective_stop_while_waiting": "active; a trigger starts the ordinary stop exit at once (ordinary reason, carry context in its label) and supersedes the scheduled exit",
+    "one_exit_per_position": true,
+    "states": {
+      "CARRIED_RECONCILED": {
+        "meaning": "final checkpoint and journal-only replay agree; no exit order open or UNKNOWN; the session did not end in the emergency state",
+        "action": "exit_at_first_qualifying_quote",
+        "entry_block": "CARRY_OVER"
+      },
+      "UNCERTAIN": {
+        "meaning": "records agree but quantity or average price was never verified at a clean session end: the session ended in the emergency state or has no session-end checkpoint",
+        "action": "no_automatic_exit",
+        "entry_block": "CARRY_BLOCKED"
+      },
+      "INCONSISTENT": {
+        "meaning": "checkpoint unreadable, foreign or not on the journal; journal chain broken; replay failed; duplicate order, intent or fill; or checkpoint and journal replay differ",
+        "action": "no_automatic_exit_emergency_F3",
+        "entry_block": "CARRY_UNVERIFIED"
+      },
+      "EXIT_OUTSTANDING": {
+        "meaning": "an exit order for the position is still open or was declared UNKNOWN and never settled",
+        "action": "no_automatic_exit",
+        "entry_block": "CARRY_BLOCKED"
+      }
+    },
+    "precedence": [
+      "INCONSISTENT",
+      "EXIT_OUTSTANDING",
+      "UNCERTAIN",
+      "CARRIED_RECONCILED"
+    ],
+    "exit_closed_at_session_end": "terminal_known_state_remainder_carried",
+    "replaces_order_link": true,
+    "emergency_session": "never_automatically_accepted_or_exited",
+    "blocked_states_inherited_until_user_accepted": true,
+    "blocked_states_block_entries_regardless_of_s11": true,
+    "flatten_applies_to_blocked_states": false,
+    "valuation_status_is_position_integrity": false,
+    "entries_blocked_until": "flat_and_reconciled_and_not_emergency",
+    "user_acceptance": {
+      "via": "verified_review_report",
+      "interactive_terminal": true,
+      "acceptable_states": [
+        "UNCERTAIN",
+        "EXIT_OUTSTANDING"
+      ],
+      "requires": [
+        "journal_chain_verified",
+        "journal_replay_self_consistent",
+        "report_bound_to_checkpoint_and_journal"
+      ],
+      "values_from": "journal_only_replay",
+      "result": "CARRIED_RECONCILED_user_accepted"
+    },
+    "s11_clear_blocked_while_open": false
+  },
+  "outage": {
+    "rule": "D11",
+    "missed_decisions": "missed_outage_no_orders",
+    "exit_label": "OUTAGE_EXIT",
+    "outage_prices_used": false,
+    "trades_before_recovery_ignored": true,
+    "exit_data_gap_on": [
+      "connection_down",
+      "candle_unavailable_for_open_position"
+    ],
+    "reconnect_entry_block": "S7",
+    "reconnect_conditions": [
+      "paper_thresholds.S2.recovery_healthy_seconds",
+      "full_live_decision_window_received"
+    ]
+  },
+  "faults": {
+    "classes": {
+      "F1": {
+        "name": "engine_restarted",
+        "group": "emergency"
+      },
+      "F2": {
+        "name": "exit_processing_failure",
+        "group": "emergency"
+      },
+      "F3": {
+        "name": "position_state_integrity",
+        "group": "emergency"
+      },
+      "F4": {
+        "name": "risk_monitoring_failure",
+        "group": "emergency"
+      },
+      "F5": {
+        "name": "fault_recording_or_primary_storage",
+        "group": "emergency"
+      }
+    },
+    "emergency": {
+      "entry_block": "rest_of_session",
+      "automated_actions": "none",
+      "positions": "UNPROTECTED",
+      "in_flight_exits": "UNKNOWN",
+      "auto_flatten": false
+    },
+    "marker": "CRITICAL_FAULT",
+    "durable_record_requires": [
+      "write",
+      "fsync",
+      "readback_sha256"
+    ],
+    "health": {
+      "states": {
+        "HEALTHY": "no entry block and no emergency",
+        "DEGRADED": "one or more named entry blocks; protective management continues",
+        "EMERGENCY": "any F1-F5 fault: entries blocked for the rest of the session, no automated trading action, positions UNPROTECTED, in-flight exits UNKNOWN"
+      },
+      "detection": "in_process_only",
+      "hung_process_detection": false,
+      "note": "a hung or killed process is detected only when the session is next started (restart -> F1 record and D17); nothing watches the process while it runs"
+    },
+    "alerts": "stderr sink (injectable); no independent alert channel"
+  },
+  "controls": {
+    "kill_file": "KILL",
+    "flatten_file": "FLATTEN",
+    "code_creates_or_deletes_control_files": false,
+    "kill": "block_entries_exits_continue_where_trustworthy",
+    "flatten": "block_entries_rest_of_session_and_exit_every_paper_position",
+    "flatten_in_emergency": "refused",
+    "broker_routes": false
+  },
+  "daily_loss": {
+    "limit": "portfolio.limits.max_daily_loss_pct",
+    "breach": "loss_greater_or_equal_limit",
+    "halt": "rest_of_session",
+    "unknown_equity": "entries_blocked_until_known",
+    "exits_continue": true
+  },
+  "checkpoint": {
+    "when": [
+      "every_processed_minute",
+      "after_every_fill",
+      "session_end"
+    ],
+    "atomic": true,
+    "sha256": true,
+    "write_failure": "S6_entry_block_and_F5"
+  },
+  "fault_acknowledgement": {
+    "records_dir": "paper/faults",
+    "reports_dir": "paper/recovery",
+    "acks_dir": "paper/acks",
+    "record_identity": "file_name_and_file_sha256",
+    "command": "paper acknowledge (interactive terminal only, no running session)",
+    "steps": [
+      "verify every fault record, every journal given, every earlier acknowledgement and the marker; any failure -> refuse, marker kept",
+      "write the verified recovery report (atomic, SHA-256, read back) and show it",
+      "typed confirmation by the user",
+      "write the verified acknowledgement (atomic, fsync, SHA-256, read back) naming the report, the operator (OS user where available) and the time",
+      "re-verify that every fault is covered and no record changed; only then delete the marker",
+      "if any write, check or deletion fails the marker is kept and entries stay blocked"
+    ],
+    "acknowledgement_covers": [
+      "every fault record file",
+      "every journal fault without a durable record"
+    ],
+    "unverifiable_fault_record": "refuse (the user must investigate; it is never acknowledged blindly)",
+    "carry_acceptance": "paper acknowledge --accept KEYS (UNCERTAIN / EXIT_OUTSTANDING only), recorded in the same report",
+    "code_deletes_marker": "only_inside_paper_acknowledge_after_a_durable_verified_acknowledgement",
+    "preparation_requires": [
+      "every fault covered by a verified acknowledgement whose report verifies and lists it",
+      "marker absent once every fault is acknowledged",
+      "no marker without a fault record, and no unreadable or inconsistent marker",
+      "no unacknowledged fault whose marker was removed"
+    ],
+    "failure_blocks": "FAULTS_UNACKNOWLEDGED",
+    "checked_at": [
+      "next_session_preparation",
+      "session_start"
+    ]
+  }
+}

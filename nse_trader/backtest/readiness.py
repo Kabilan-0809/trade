@@ -50,7 +50,7 @@ from .. import acquisition as A
 from ..marketdata.datasets import Dataset, DatasetError, derive, file_sha256
 from ..marketdata import session_rules as SR
 from ..marketdata.history import COMPLETE, EMPTY, INCOMPLETE, INVALID, CacheError
-from .data import ELIGIBILITY_WARNING, SURVIVORSHIP_WARNING
+from .data import ELIGIBILITY_WARNING, SURVIVORSHIP_WARNING, _sha
 
 GATE_VERSION = 5
 CHECKS = ("acquisition_complete", "manifest", "checksums", "files_readable", "instrument_coverage",
@@ -63,10 +63,6 @@ REVIEW_DECISIONS = ("exclude", "accept_as_is")
 REASON_CODES, NOT_TRADEABLE_CODES = SR.REASON_CODES, SR.NOT_TRADEABLE_CODES
 ANOMALY_CODES = SR.ANOMALY_CODES
 problem_code = SR.problem_code
-
-
-def _sha(obj) -> str:
-    return hashlib.sha256(json.dumps(obj, sort_keys=True, separators=(",", ":"), default=str).encode()).hexdigest()
 
 
 def fingerprint(ds: Dataset, review: dict | None, anomalies: dict) -> str:

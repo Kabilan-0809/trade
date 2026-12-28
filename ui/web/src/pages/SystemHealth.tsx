@@ -78,7 +78,7 @@ export default function SystemHealth() {
                 ['Checked at', m.current_check.checked_at ? `${m.current_check.checked_at.replace('T', ' ').slice(0, 19)} IST` : '—'],
                 ['Check age', m.current_check.age_seconds != null ? `${m.current_check.age_seconds} s (stale after ${m.current_check.max_age_seconds} s)` : 'unknown'],
                 ['Last successful check', m.last_successful_check_at ? m.last_successful_check_at.replace('T', ' ').slice(0, 19) : 'none since the API started'],
-                ['Token', m.token_present ? `present (value never shown) · expires ${m.current_check.token_expires_at?.replace('T', ' ').slice(0, 16) ?? '—'}` : 'not set'],
+                ['Token', m.token_present ? `present (value never shown) · ${m.current_check.token_type ?? 'type unknown'} · expires ${m.current_check.token_expiry?.replace('T', ' ').slice(0, 16) ?? '—'}` : 'not set'],
               ]} />
               <EnvelopeNotes env={{ warnings: m.current_check.warnings, errors: m.current_check.errors }} hide={HIDE} />
             </>

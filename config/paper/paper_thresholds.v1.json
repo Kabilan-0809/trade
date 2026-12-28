@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "kind": "paper_thresholds",
+  "id": "paper_thresholds",
+  "version": 1,
+  "status": "approved_d8",
+  "source": "docs/PAPER_TRADING_DESIGN.md section 8 (D8, approved by the user 2026-12-15 with modifications)",
+  "_note": "Safety limits S1-S10 are mandatory and fail closed: a breach raises a named entry block (new entries only); protective operations continue and are health-monitored. Performance objectives O1-O12 never gate trading except O8. Values are exactly the approved ones; loosening or tightening needs the user's recorded decision and a new version file. Open parameters (server ping interval, Q13) are null and must be measured in P7 before they are used.",
+  "safety": {
+    "S1": {"candle_final_deadline_seconds": 20},
+    "S2": {
+      "client_ping_interval_seconds": 5,
+      "pong_timeout_seconds": 10,
+      "server_ping_stale_multiple": 3,
+      "server_ping_interval_seconds": null,
+      "market_info_status_mismatch_is_down": true,
+      "recovery_healthy_seconds": 60,
+      "tick_frequency_is_health_signal": false
+    },
+    "S3": {
+      "quote_must_arrive_after_order": true,
+      "require_valid_book": true,
+      "quote_max_age_seconds": 1.0,
+      "max_wait_after_order_seconds": 5.0
+    },
+    "S4": {"clock_offset_block_seconds": 2.0, "clock_offset_warn_seconds": 0.5, "ntp_check_interval_minutes": 15},
+    "S5": {"signal_validity_seconds": 60},
+    "S6": {"minute_processing_max_seconds": 60, "checkpoint_write_failure_blocks": true},
+    "S7": {"restart_conditions": ["checkpoint_verified", "approval_valid", "connection_recovery_period_elapsed",
+                                  "full_live_decision_window_received"]},
+    "S8": {"exclude_instrument_with_unavailable_candle": true, "systemic_unavailable_instruments": 5},
+    "S9": {"engine_memory_max_gb": 3.0, "free_ram_min_gb": 1.0, "free_disk_min_gb": 5.0},
+    "S10": {"token_valid_through": "15:45", "reverify_interval_minutes": 30, "auth_error_blocks_immediately": true}
+  },
+  "objectives": {
+    "O1": {"metric": "t_recv - t_exch", "p50_seconds": 0.5, "p95_seconds": 1.0, "p99_seconds": 2.0},
+    "O2": {"metric": "t_final - (m + 1 min)", "p95_seconds": 5.0, "p99_seconds": 10.0,
+           "final_within_s1_pct": 99.5, "final_within_s1_pct_nifty100": 99.9},
+    "O3": {"metric": "t_signal - t_ready(T)", "p95_seconds": 2.0, "max_seconds": 5.0},
+    "O4": {"metric": "t_ready(T) - T", "p95_seconds": 10.0},
+    "O5": {"metric": "t_order - t_signal", "p95_seconds": 0.5},
+    "O6": {"metric": "t_fill - t_order", "p95_seconds": 2.0, "max_rejected_entries_pct": 1.0},
+    "O7": {"metric": "claude tick start to summary", "p95_seconds": 180},
+    "O8": {"backoff_seconds": [1, 2, 4, 8, 16, 30], "jitter_fraction": 0.2, "max_open_connections": 1,
+           "failed_cycles_before_feed_down": 3, "reconnect_p95_seconds": 15, "max_reconnects_per_session": 3},
+    "O9": {"recovery_ready_max_seconds": 120},
+    "O10": {"late_max_pct": 0.5, "genuine_missing_max_pct": 1.0},
+    "O11": {"exact_match_min_pct": 99.5, "provisional": true},
+    "O12": {"memory_p95_gb": 1.5, "mean_cpu_pct_one_core": 25, "minute_processing_p95_seconds": 5,
+            "disk_per_session_gb": 1.0, "journal_write_p99_ms": 50}
+  }
+}

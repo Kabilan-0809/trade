@@ -144,6 +144,30 @@ def start_day(book: dict, day: date, at: datetime) -> None:
     _event(book, at, "start_day", day=day.isoformat(), day_start_equity=eq)
 
 
+def start_day_with_carry(book: dict, day: date, at: datetime) -> list[str]:
+    """Paper only (P5, user decision 2026-12-21): begin a day while UNRESOLVED positions remain from the previous
+    session. They are not squared off at any price here; the caller must exit them at the first qualifying quote.
+    Day-start equity is realised equity only (carried positions' gap counts against the new day). Additive: the
+    historical path keeps using start_day, which still refuses open positions."""
+    if book["mode"] == "historical":
+        raise BookError("carrying positions is a paper-session rule only")
+    if book["trading_day"] == day.isoformat():
+        raise BookError(f"{day} already started")
+    carried = sorted(book["positions"])
+    eq = book["initial_capital"] + realised_net(book)
+    book["trading_day"] = day.isoformat()
+    book["day_start_equity"] = eq
+    book["day_realised_net"] = 0.0
+    book["marks"] = {}
+    for h in book["halts"]:
+        if h["active"] and h["reason"] in DAY_HALTS:
+            h["active"] = False
+            h["cleared_at"] = at.isoformat(timespec="seconds")
+            h["cleared_because"] = "new trading day"
+    _event(book, at, "start_day_carry", day=day.isoformat(), day_start_equity=eq, carried=carried)
+    return carried
+
+
 def check_daily_loss(book: dict, max_daily_loss_pct: float, at: datetime) -> dict:
     """Halts new entries for the day once the loss from the day's starting equity reaches the limit.
     Open positions stay protected by their stops and the square-off."""
