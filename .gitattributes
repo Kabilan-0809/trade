@@ -1,0 +1,2 @@
+# Checksum-pinned (nse_trader/brokers/upstox/feed.py PROTO_SHA256): never convert line endings.
+nse_trader/brokers/upstox/proto/*.proto -text

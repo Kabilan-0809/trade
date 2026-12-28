@@ -19,9 +19,10 @@ changed and nothing new was built.
 | Missing | No code and no agreed design |
 | Blocked | Cannot work until an outside condition or a user decision changes |
 
-**The code described here is not on GitHub.** HEAD is `4830b1b` (2026-12-19). 63 changed or new paths are
-uncommitted, including all of `nse_trader/live/`, the WebSocket feed, `execution@4/5`, `lsrr@3/4` and
-`config/paper/`. ChatGPT cannot see them in the private repo until the user approves a commit and push.
+**Where the code is.** Everything described here is on `main` in the private GitHub repository. The paper engine
+(`nse_trader/live/`), the WebSocket feed, `execution@4/5`, `lsrr@3/4` and `config/paper/` were added in commit
+`adf34fb` (2026-12-28). `data/` and `runtime/` are gitignored, so datasets, run results and logs exist only on the
+user's PC.
 
 ---
 
@@ -647,7 +648,7 @@ Every step ends with tests, an updated `SYSTEM_CAPABILITIES.md` and a review.
 
 | Step | Deliver | Done when |
 | --- | --- | --- |
-| **0** | Decisions R1–R6 (section 13); commit current work; 2027 calendar when published | Decisions recorded in `docs/ARCHITECTURE.md` |
+| **0** | Decisions R1–R6 (section 13); 2027 calendar when published | Decisions recorded in `docs/ARCHITECTURE.md` |
 | **1** | One observed market session with existing code | Section 14 criteria |
 | **2** | Engine process: feed, candles, snapshot, health. **No trading** | Runs a full session; survives one forced restart; meets the 5 s target at 501 stocks |
 | **3** | Radar: unusual volume, near-breakout, relative strength, sector strength | Live list on the dashboard, each entry with its evidence and first-seen time |
