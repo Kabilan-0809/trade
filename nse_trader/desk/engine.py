@@ -99,6 +99,8 @@ class Engine:
         self.memory = Memory(self.root / "memory.db")
         self.obs = O.Observer(instruments=instruments, day=self.day, own_candles=False, out_dir=feed_dir,
                               deadline_seconds=safety["S1"]["candle_final_deadline_seconds"], universe=universe)
+        self.obs.started_at = now                        # earlier minutes are counted, not written one by one: that
+                                                         # paused a late start or a recovery for seconds
         self.desk = DeskSession(day=self.day, symbols=self.symbols, equities=eq, eligibility=eligible, start=now,
                                 tick_size_by_key=ticks, **session)
         self.desk.connection(False, now)                 # nothing is trusted before the first connection
@@ -340,6 +342,7 @@ class Engine:
                 "emergency": D.emergency, "open_positions": len(D.book["positions"]),
                 "waiting_plans": sum(p["state"] == "waiting" for p in D.plans.values()),
                 "snapshot_id": (self.snapshot or {}).get("snapshot_id"), "problems": dict(self.errors),
+                "stale_messages_ignored": D.stale_ignored,
                 "journal": str(D.journal_path)}
 
     def should_stop(self, now: datetime) -> bool:

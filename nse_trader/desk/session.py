@@ -62,6 +62,7 @@ class DeskSession(PaperSession):
         self.closed_trades: list[dict] = []
         self.candle_records: list[dict] = []             # drained by the engine into the feed's candle file
         self.missing: dict[datetime, set] = {}
+        self.stale_ignored = 0                           # outdated messages of unwatched stocks after a restart
         super().__init__(mode=mode, strategy_ref=STRATEGY, source=None, **kw)
         self.by_symbol = {s: k for k, s in self.symbols.items()}
 
@@ -91,6 +92,14 @@ class DeskSession(PaperSession):
         e = self.entries.get(key)
         return key in self.book["positions"] or key in self.prot.exits or (e is not None and e.open) or \
             any(p["key"] == key and p["state"] == WAITING for p in self.plans.values())
+
+    def _stale(self, key: str, data: dict, now: datetime) -> None:
+        """Ignored for every stock. Journalled (a synced disk write each) only where money is involved: after a restart
+        the feed repeats the recovery minute for 500 stocks many times a second, which kept the engine from catching up."""
+        if self._watched(key):
+            super()._stale(key, data, now)
+        else:
+            self.stale_ignored += 1
 
     def _candles(self, recs: list[dict], now: datetime) -> None:
         touched = False

@@ -308,18 +308,29 @@ async def stream(*, authorize_fn: Callable[[], str], connect: Callable, keys: li
             uri = await asyncio.to_thread(authorize_fn)
             async with connect(uri) as ws:
                 on_state("SUBSCRIBING", None)
-                for req in requests(keys, per_request=per_request):
-                    await ws.send(req)
-                    await sleep(1.0 / requests_per_second)
-                on_state("UP", None)
-                failures = 0
-                while not stop():
-                    try:
-                        frame = await asyncio.wait_for(ws.recv(), timeout=1.0)   # stop() checked every second
-                    except asyncio.TimeoutError:
-                        continue
-                    if isinstance(frame, (bytes, bytearray)):
-                        on_frame(bytes(frame))
+
+                async def subscribe() -> None:
+                    for req in requests(keys, per_request=per_request):
+                        await ws.send(req)
+                        await sleep(1.0 / requests_per_second)
+                # messages are read while the requests go out: waiting unread they would later look seconds late
+                sub, up = asyncio.create_task(subscribe()), False
+                await asyncio.sleep(0)
+                try:
+                    while not stop():
+                        if not up and sub.done():
+                            sub.result()
+                            on_state("UP", None)
+                            up, failures = True, 0
+                        try:                                                     # stop() checked every second
+                            frame = await asyncio.wait_for(ws.recv(), timeout=1.0 if up else 0.1)
+                        except asyncio.TimeoutError:
+                            continue
+                        if isinstance(frame, (bytes, bytearray)):
+                            on_frame(bytes(frame))
+                finally:
+                    sub.cancel()
+                    await asyncio.gather(sub, return_exceptions=True)
                 reason = "stopped"
         except ProviderError as e:
             if getattr(e, "code", None) in FATAL_CODES or getattr(e, "status", None) == 401:

@@ -15,7 +15,8 @@ Minute classes per instrument (grid 09:15-15:29):
   arrives, and 15:30 is outside the session grid, so 15:29 always reaches the S1 deadline unfinalised;
 - unavailable_feed_down: decided while the connection was not UP (no reconstruction while a safety limit is active);
 - unavailable_missing: no usable provider candle by the deadline while UP: genuinely missing data;
-- not_observed: no record (before the feed started, or after it stopped).
+- unavailable_restart: undecided when the engine was killed or restarted; never reconstructed;
+- not_observed: no record (before the feed started, or while or after it was stopped).
 """
 from __future__ import annotations
 
@@ -41,7 +42,8 @@ NOTES = {
                "15:30 is outside the session grid), so it is unavailable for every instrument whose 15:29 I1 arrived",
     "unavailable_feed_down": "decided while the connection was not UP: not a data fault of the provider",
     "unavailable_missing": "no usable provider candle by the 20 s deadline while UP: genuinely missing live data",
-    "not_observed": "no record: before the feed started or after it stopped",
+    "unavailable_restart": "undecided when the engine was restarted (never reconstructed): not a data fault of the provider",
+    "not_observed": "no record: before the feed started, or while or after it was stopped",
 }
 
 
@@ -110,6 +112,8 @@ def classify(r: dict, last_minute: str) -> str:
         return BY_DESIGN
     if "safety limit is active" in r.get("detail", ""):
         return "unavailable_feed_down"
+    if r.get("detail", "").startswith("restart:"):
+        return "unavailable_restart"
     return "unavailable_missing"
 
 

@@ -179,6 +179,38 @@ class StreamTests(unittest.TestCase):
         self.assertEqual(sleeps.count(1.0), 6)                                   # 1 request per second
         self.assertTrue(all("X1" not in (r or "") and "code=C" not in (r or "") for _, r in states))
 
+    def test_messages_are_read_while_subscribing(self):
+        log = []
+
+        class WS(FakeWS):
+            async def send(self, b):
+                log.append("sent")
+
+            async def recv(self):
+                if len(log) < 4:
+                    await asyncio.sleep(0.01)
+                    return b"x"
+                await asyncio.sleep(0.05)
+                raise ConnectionError("closed")
+        states = []
+        asyncio.run(F.stream(
+            authorize_fn=lambda: "wss://h", connect=lambda u: WS([], None), keys=[f"K{i}" for i in range(250)],
+            on_frame=lambda b: log.append(states[-1]), on_state=lambda s, r: states.append(s),
+            stop=lambda: bool(states) and states[-1] == "DOWN", backoff=[0], requests_per_second=20, per_request=100))
+        self.assertIn("SUBSCRIBING", log)
+        self.assertEqual(states[:2], ["CONNECTING", "SUBSCRIBING"])
+
+    def test_failed_subscription_reconnects(self):
+        class WS(FakeWS):
+            async def send(self, b):
+                raise ConnectionError("send failed")
+
+            async def recv(self):
+                await asyncio.sleep(5)
+        _, states, *_ = self.run_stream([WS([], None)], stop_after=1)
+        self.assertEqual([s for s, _ in states][:3], ["CONNECTING", "SUBSCRIBING", "DOWN"])
+        self.assertIn("send failed", states[2][1])
+
     def test_token_rejection_stops_without_retry(self):
         def bad():
             raise ProviderError("Upstox: invalid token Bearer abc", code="UDAPI100050", status=401)

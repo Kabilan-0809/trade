@@ -25,7 +25,7 @@ LIMITS = {
     "stocks_never_received_max": 5, "missing_candles_pct_max": 0.5, "ohlc_equal_pct_min": 99.9,
     "volume_equal_pct_min": 99.0, "rest_compared_min": 100000, "reconnect_seconds_max": 60.0,
     "delay_p50_seconds_max": 1.0, "delay_p99_seconds_max": 3.0, "recovery_seconds_max": 120.0,
-    "stall_ms_max": 2000.0, "cycle_p99_ms_max": 500.0}
+    "stall_ms_max": 2000.0, "cycle_p99_ms_max": 500.0, "engine_restarts_max": 1}      # 1: the planned recovery test
 ENTRY_EVENTS = {"plan_created", "plan_triggered", "order_created", "fill", "fill_partial", "position_opened"}
 
 
@@ -149,7 +149,9 @@ def judge(rows: list[dict], health: dict, candles: dict, compared: dict | None, 
         pr.append(f"the engine paused for {speed['stall_max_ms']} ms")
     if mins and speed["cycle_p99_ms"] > L["cycle_p99_ms_max"]:
         pr.append(f"engine cycle {speed['cycle_p99_ms']} ms")
-    out["engine_stability"] = verdict(pr, bool(mins), **speed, memory_gb_max=max((r["memory_gb"] or 0 for r in mins),
+    if len(back) > L["engine_restarts_max"]:                    # also one that died before it was connected again
+        pr.append(f"{len(back)} engine restarts, only {L['engine_restarts_max']} is planned")
+    out["engine_stability"] = verdict(pr, bool(mins), **speed, engine_restarts=len(back), memory_gb_max=max((r["memory_gb"] or 0 for r in mins),
                                                                                 default=None))
     pr = []
     for p in journals:

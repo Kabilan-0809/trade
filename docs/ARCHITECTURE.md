@@ -78,6 +78,11 @@ its tests. Contract and operation: `docs/AI_DESK.md`.
 - **The swing book is its own package and ledger** (`nse_trader/swing/`), not a mode of the intraday session. Unclear
   corporate actions freeze a position instead of guessing. Size is bounded by an overnight stress loss, not only the stop.
 
+- **An unattended observe-only day** is started by the user with one command and run by Windows Task Scheduler as the
+  signed-in user, without administrator rights or a stored password (`docs/OBSERVE_DAY.md`). The token is typed into a hidden
+  prompt and handed over encrypted by Windows (DPAPI), only for that day. One supervisor process owns the engine; the task
+  restarts it if it dies. This covers observation only: starting paper trading still needs D1's typed confirmation.
+
 Rejected alternatives: Claude holding the feed or the stops itself (any interruption leaves positions unmanaged); Python
 scoring opportunities for Claude (moves the decision back into rules); a message broker or a second service (files and
 one process are enough); a Python daemon that calls an LLM API (excluded by the user).

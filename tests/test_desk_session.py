@@ -4,9 +4,12 @@ import unittest
 from datetime import timedelta
 
 from nse_trader.desk.session import DeskSession
+from nse_trader.live import journal as J
 from nse_trader.live import replay as RP
 from nse_trader.live.session import SessionError
+from nse_trader.marketdata.models import FeedTick
 from tests.desk_fixtures import D, K, K2, S1, S2, Desk, at, enter, simple
+from tests.test_paper_session import candle
 
 SEC = timedelta(seconds=1)
 
@@ -257,6 +260,21 @@ class FailureTests(Base):
         self.assertEqual(e.s.book["positions"], {})
         self.assertLess(e.s.closed_trades[0]["net_pnl"], 0)
         self.assertAlmostEqual(e.s.closed_trades[0]["initial_stop"], 990.0)
+
+    def test_outdated_messages_after_a_restart_are_ignored_and_journalled_only_for_a_position(self):
+        d = Desk(self.tmp)
+        t = d.filled()
+        now = t + 5 * SEC
+        e = Desk(self.tmp, start=now, resume={"checkpoint": d.tmp / "checkpoint.json", "operator_initiated": True})
+        before = {k: len(e.s.final[k]) for k in (K, K2)}
+        for n in range(1, 21):
+            for k in (K, K2):                                    # the feed keeps repeating the recovery minute
+                e.s.feed(FeedTick(key=k, mode="full", t_recv=now + n * SEC / 10, ltp=1000.0, ltt=t - 60 * SEC,
+                                  i1=candle(t.replace(second=0, microsecond=0) - 60 * SEC)), now + n * SEC / 10)
+        got = [r["key"] for r in J.read(e.s.journal_path, events={"stale_feed_ignored"})["records"]]
+        self.assertEqual((set(got), len(got)), ({K}, 20))        # K is held: every record; K2: only counted
+        self.assertEqual(e.s.stale_ignored, 20)
+        self.assertEqual({k: len(e.s.final[k]) for k in (K, K2)}, before)
 
     def test_systemic_gap_blocks_and_clears(self):
         keys = tuple(f"NSE_EQ|S{i}" for i in range(6)) + (K,)

@@ -423,6 +423,9 @@ class PaperSession:
                 self._guard("F2", "exit trigger", self._trade, t, now, healthy)
         self._cycle(now)
 
+    def _stale(self, key: str, data: dict, now: datetime) -> None:
+        self._j("stale_feed_ignored", data, now, key)
+
     def _drop_stale(self, t: FeedTick, now: datetime) -> FeedTick | None:
         """Restart: a record, or the part of one, stamped before recovery never updates candles, triggers, fills
         or valuation. Received before recovery: all of it; trade (ltt) and depth (exchange time) before it; a
@@ -439,9 +442,9 @@ class PaperSession:
                 drop.append("i1")
         if not drop:
             return t
-        self._j("stale_feed_ignored", {"key": t.key, "parts": drop, "t_recv": t.t_recv, "ltt": t.ltt,
-                                       "t_exch": te, "i1_minute": t.i1.start if t.i1 else None,
-                                       "recovered_at": cut, "rule": "restart: stamped before recovery"}, now, t.key)
+        self._stale(t.key, {"key": t.key, "parts": drop, "t_recv": t.t_recv, "ltt": t.ltt,
+                            "t_exch": te, "i1_minute": t.i1.start if t.i1 else None,
+                            "recovered_at": cut, "rule": "restart: stamped before recovery"}, now)
         t = dataclasses.replace(t, **({"ltp": None, "ltt": None, "ltq": None, "vtt": None} if "trade" in drop
                                        else {}), **({"depth": ()} if "depth" in drop else {}),
                                 **({"i1": None} if "i1" in drop else {}))
@@ -452,8 +455,8 @@ class PaperSession:
         allowed (the displayed-depth ledger already prevents double use of the same level)."""
         te, last = MS.exch_time(t), self.quote_floor.get(t.key)
         if te is not None and last is not None and te < last:
-            self._j("stale_feed_ignored", {"key": t.key, "parts": ["depth"], "t_recv": t.t_recv, "t_exch": te,
-                                           "latest_t_exch": last, "rule": "quote out of order"}, now, t.key)
+            self._stale(t.key, {"key": t.key, "parts": ["depth"], "t_recv": t.t_recv, "t_exch": te,
+                                "latest_t_exch": last, "rule": "quote out of order"}, now)
             return False
         if te is not None:
             self.quote_floor[t.key] = te

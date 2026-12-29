@@ -70,6 +70,20 @@ class ValidationTests(unittest.TestCase):
         x = self.results(rows=[start("00:01:00"), *early, start("09:05:00"), st("09:05:05", "UP"), minute("10:00:00")])
         self.assertEqual((x["reconnects"], x["engine_recovery"]), ("NOT TESTED",) * 2)
 
+    def test_an_unplanned_restart_fails_the_day(self):
+        x = self.results(rows=good()[:-1] + [minute("13:00:00"), start("13:00:16", True), st("13:00:17", "CONNECTING"), st("13:00:25", "UP"),
+                                             minute("13:05:00"), st("15:31:00", "STOPPED")])
+        self.assertEqual((x["engine_stability"], x["engine_recovery"]), ("FAIL", "PASS"))
+        rows = good()
+        rows.insert(9, start("11:45:10", True))                             # died again before it was connected
+        self.assertEqual(self.results(rows=rows)["engine_stability"], "FAIL")
+
+    def test_minutes_lost_to_a_restart_are_not_called_missing_data(self):
+        row = {"kind": "unavailable", "minute": "2026-12-29T11:45:00.000+05:30"}
+        c = lambda detail: V.FV.classify({**row, "detail": detail}, "x")       # noqa: E731
+        self.assertEqual(c("restart: minute before or covering recovery"), "unavailable_restart")
+        self.assertEqual(c("no provider candle by the deadline; ticks incomplete or absent (S1)"), "unavailable_missing")
+
     def test_failures(self):
         for name, kw in {
             "feed_continuity": dict(health={"session_minutes_not_up": ["12:20"]}),

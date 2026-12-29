@@ -177,11 +177,13 @@ settings remain traceable. Risk per trade, daily loss, open risk and capital are
 
 ## 8. Observe-only validation in market hours
 
-`python tools/observe_session.py`, started before 09:00 on a trading day with a token set after 03:30, does a full day:
+Unattended: `python tools/observe_day.py start` at 08:30 asks for the token once and runs the day without a window or
+Claude (setup, power, recovery: `docs/OBSERVE_DAY.md`). Attended, with the window kept open and the token in the environment:
+`python tools/observe_session.py`. Both do the same day:
 
 | Time | What |
 | --- | --- |
-| 09:00 | prepare, and start the engine with entries blocked |
+| 09:00 | prepare, then start the engine with entries blocked, at the latest at 09:08 |
 | 10:30, 13:30 | cut the connection on purpose; the normal reconnect must work |
 | 11:45 | kill the engine process without warning and restart it with `--recover` |
 | after 15:31 | compare every final candle with Upstox's own candles and write the verdict |
